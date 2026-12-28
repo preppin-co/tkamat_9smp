@@ -148,7 +148,7 @@ export const StudentLayout: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Level Mgg {currentWeek}
+                  Level Week {currentWeek}
                 </p>
                 {masteryMeta ? (
                   <span
