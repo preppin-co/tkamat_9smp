@@ -66,7 +66,7 @@ export function computeLiveMissionStatus(
 export const MISSION_PEDAGOGICAL_ROLES: Record<1 | 2 | 3 | 4, { name: string; desc: string }> = {
   1: {
     name: 'Entry Calibration',
-    desc: 'Memetakan posisi awal penguasaan konsep (L1/L2) tepat setelah sesi tatap muka.',
+    desc: 'Memetakan posisi awal penguasaan konsep (L1/L2).',
   },
   2: {
     name: 'Adaptive Consolidation',
