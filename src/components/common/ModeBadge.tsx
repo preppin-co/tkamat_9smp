@@ -27,7 +27,7 @@ export const ModeBadge: React.FC<ModeBadgeProps> = ({ className }) => {
       }
     >
       {isMock ? <Database className="h-3.5 w-3.5" /> : <Cloud className="h-3.5 w-3.5" />}
-      {isMock ? 'MOCK_MODE · 8 Tab Lokal' :}
+      {isMock ? 'MOCK_MODE · 8 Tab Lokal' :'ONLINE'}
     </span>
   );
 };
