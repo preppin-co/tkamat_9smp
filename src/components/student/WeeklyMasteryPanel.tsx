@@ -107,7 +107,7 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
               Review Level Penguasaan Mingguan (L1 &rarr; L2 &rarr; L3)
             </h2>
             <p className="text-xs text-slate-500">
-              Peta perkembangan level adaptif dari Minggu 1 s.d. 15 berdasarkan 4 misi per minggu.
+              Peta perkembangan level adaptif berdasarkan 4 misi per minggu.
             </p>
           </div>
         </div>
@@ -185,7 +185,7 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
                               isPhase1 ? 'bg-brand-navy' : 'bg-brand-amber'
                             }`}
                           >
-                            Mgg {rpp.weekNumber}
+                            Week {rpp.weekNumber}
                           </span>
                           <span className="text-[11px] font-bold text-slate-500">
                             {done}/4 Misi
