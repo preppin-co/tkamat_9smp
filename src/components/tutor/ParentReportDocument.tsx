@@ -123,6 +123,16 @@ function getMiniMissionBoxStyle(tile: MissionTileSummary): { cls: string; sub: s
         cls: 'bg-rose-100 text-rose-800 border-rose-300',
         sub: 'Lewat',
       };
+    case 'PREPARING':
+      return {
+        cls: 'bg-amber-50 text-amber-800 border-amber-300',
+        sub: 'Disiapkan',
+      };
+    case 'UNSCHEDULED':
+      return {
+        cls: 'bg-slate-50 text-slate-500 border-slate-300',
+        sub: 'Belum Set',
+      };
     default:
       return {
         cls: 'bg-slate-100 text-slate-500 border-slate-200',

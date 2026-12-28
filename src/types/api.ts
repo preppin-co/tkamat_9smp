@@ -28,6 +28,7 @@ export type GasErrorCode =
   | 'DUPLICATE_STUDENT_PIN'
   | 'INVALID_TUTOR_PIN'
   | 'STUDENT_NOT_FOUND'
+  | 'MISSION_NOT_SCHEDULED'
   | 'MISSION_LOCKED_TIME'
   | 'ERR_ALREADY_ANSWERED'
   | 'ERR_MISSION_LOCKED'
@@ -110,6 +111,8 @@ export interface GetStudentDashboardResponse {
     targetSecondsPerQuestion: number;
     proctorGraceSeconds: number;
     proctorStreakPenaltyStart: number;
+    proctorPointDeduction: number;
+    proctorStreakDeduction: number;
   };
 }
 

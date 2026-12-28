@@ -186,15 +186,27 @@ function makeReviewItems(
     });
 }
 
+function buildWeekQuestionReadySet(db: MockSpreadsheetDatabase): Set<number> {
+  const ready = new Set<number>();
+  for (const row of db['4_Question_Bank']) {
+    if (row.isActive) {
+      ready.add(Number(row.weekNumber));
+    }
+  }
+  return ready;
+}
+
 function buildMissionTile(
   sch: SheetMissionScheduleRow,
   attempt: SheetMissionAttemptRow | undefined,
   answeredCount: number,
   nowMs: number,
   questionsPerMission: number,
+  questionsReady: boolean,
 ): MissionTileSummary {
-  const openMs = new Date(sch.openAtISO).getTime();
-  const deadlineMs = new Date(sch.deadlineAtISO).getTime();
+  const openMs = sch.openAtISO ? new Date(sch.openAtISO).getTime() : NaN;
+  const deadlineMs = sch.deadlineAtISO ? new Date(sch.deadlineAtISO).getTime() : NaN;
+  const hasValidSchedule = Number.isFinite(openMs) && Number.isFinite(deadlineMs);
 
   let status: MissionWindowStatus;
   if (attempt) {
@@ -205,8 +217,12 @@ function buildMissionTile(
     } else {
       status = 'IN_PROGRESS';
     }
+  } else if (!hasValidSchedule) {
+    status = 'UNSCHEDULED';
   } else if (nowMs < openMs) {
     status = 'LOCKED';
+  } else if (!questionsReady) {
+    status = 'PREPARING';
   } else if (nowMs <= deadlineMs) {
     status = 'OPEN_ON_TIME';
   } else {
@@ -219,7 +235,7 @@ function buildMissionTile(
       ? Number(((attempt.correctCount / totalQ) * 100).toFixed(1))
       : undefined;
 
-  return {
+  const tile: MissionTileSummary = {
     scheduleId: sch.scheduleId,
     weekNumber: sch.weekNumber,
     missionNumber: sch.missionNumber,
@@ -229,16 +245,24 @@ function buildMissionTile(
     openAtISO: sch.openAtISO,
     deadlineAtISO: sch.deadlineAtISO,
     status,
+    questionsReady,
     answeredCount,
     totalQuestions: totalQ,
-    scorePercent,
-    correctCount: attempt?.correctCount,
-    pointsEarned: attempt?.pointsEarned,
-    endAdaptiveLevel: attempt?.endAdaptiveLevel,
-    violationCount: attempt?.violationCount,
-    integrityStatus: attempt?.integrityStatus,
-    attemptId: attempt?.attemptId,
   };
+
+  if (attempt) {
+    tile.attemptId = attempt.attemptId;
+    tile.correctCount = attempt.correctCount;
+    tile.pointsEarned = attempt.pointsEarned;
+    tile.endAdaptiveLevel = attempt.endAdaptiveLevel;
+    tile.violationCount = attempt.violationCount;
+    tile.integrityStatus = attempt.integrityStatus;
+    if (scorePercent !== undefined) {
+      tile.scorePercent = scorePercent;
+    }
+  }
+
+  return tile;
 }
 
 function sheetWeeklySummaryToDomain(
@@ -496,6 +520,8 @@ function handleMockGetDashboard(
     }
   }
 
+  const weekQuestionReady = buildWeekQuestionReadySet(db);
+
   const missionGrid: MissionTileSummary[] = schedules.map((sch) => {
     const attempt = attemptByCode.get(sch.missionCode);
     const answeredCount = attempt ? (logCountByAttempt.get(attempt.attemptId) ?? 0) : 0;
@@ -505,6 +531,7 @@ function handleMockGetDashboard(
       answeredCount,
       nowMs,
       config.QUESTIONS_PER_MISSION,
+      weekQuestionReady.has(sch.weekNumber),
     );
   });
 
@@ -557,6 +584,8 @@ function handleMockGetDashboard(
         targetSecondsPerQuestion: config.TARGET_SECONDS_PER_QUESTION,
         proctorGraceSeconds: config.PROCTOR_GRACE_SECONDS,
         proctorStreakPenaltyStart: config.PROCTOR_STREAK_PENALTY_START,
+        proctorPointDeduction: config.PROCTOR_POINT_DEDUCTION,
+        proctorStreakDeduction: config.PROCTOR_STREAK_DEDUCTION,
       },
     },
   };
@@ -632,6 +661,12 @@ function handleMockStartOrResumeMission(
     if (!activeQ) {
       return { ok: false, error: 'NO_QUESTIONS_AVAILABLE', serverNowISO: nowISO };
     }
+    if (
+      attemptLogs.length === 0 &&
+      Number(activeQ.weekNumber) !== Number(existingAttempt.weekNumber)
+    ) {
+      return { ok: false, error: 'NO_QUESTIONS_AVAILABLE', serverNowISO: nowISO };
+    }
 
     const startedMs = new Date(existingAttempt.activeQuestionStartedAtISO).getTime();
     const elapsedSecondsFromServer = Number.isFinite(startedMs)
@@ -689,8 +724,15 @@ function handleMockStartOrResumeMission(
     };
   }
 
-  // Kasus C: Misi belum pernah dimulai -> cek jendela waktu buka terlebih dahulu
-  if (schedule && nowMs < new Date(schedule.openAtISO).getTime()) {
+  // Kasus C: Misi belum pernah dimulai -> cek apakah jadwal sudah diatur & sudah memasuki waktu buka
+  const scheduleOpenMs = schedule?.openAtISO ? new Date(schedule.openAtISO).getTime() : NaN;
+  const scheduleDeadlineMs = schedule?.deadlineAtISO
+    ? new Date(schedule.deadlineAtISO).getTime()
+    : NaN;
+  if (!schedule || !Number.isFinite(scheduleOpenMs) || !Number.isFinite(scheduleDeadlineMs)) {
+    return { ok: false, error: 'MISSION_NOT_SCHEDULED', serverNowISO: nowISO };
+  }
+  if (nowMs < scheduleOpenMs) {
     return { ok: false, error: 'MISSION_LOCKED_TIME', serverNowISO: nowISO };
   }
 
@@ -1315,6 +1357,8 @@ function handleMockGetTrackerAndReportSync(
     }
   }
 
+  const weekQuestionReady = buildWeekQuestionReadySet(db);
+
   const missionsByWeek: Record<number, MissionTileSummary[]> = {};
   for (const wk of selectedWeeks) {
     const wkSchedules = db['3_Mission_Schedule']
@@ -1323,7 +1367,14 @@ function handleMockGetTrackerAndReportSync(
     missionsByWeek[wk] = wkSchedules.map((sch) => {
       const att = attemptByCode.get(sch.missionCode);
       const ansCount = att ? (logCountByAttempt.get(att.attemptId) ?? 0) : 0;
-      return buildMissionTile(sch, att, ansCount, nowMs, config.QUESTIONS_PER_MISSION);
+      return buildMissionTile(
+        sch,
+        att,
+        ansCount,
+        nowMs,
+        config.QUESTIONS_PER_MISSION,
+        weekQuestionReady.has(sch.weekNumber),
+      );
     });
   }
 

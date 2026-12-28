@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Grid2x2,
@@ -74,6 +76,20 @@ function getTileVisualStyle(
           'border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100/70',
         badgeText: 'Terlambat!',
         compactBgClass: 'bg-rose-400 border-rose-500 text-white',
+      };
+    case 'PREPARING':
+      return {
+        containerClass:
+          'border-dashed border-amber-300 bg-amber-50/70 text-amber-900 hover:border-amber-400 hover:bg-amber-50',
+        badgeText: 'Disiapkan',
+        compactBgClass: 'bg-amber-100 border-amber-300 text-amber-800',
+      };
+    case 'UNSCHEDULED':
+      return {
+        containerClass:
+          'border-dashed border-slate-300 bg-slate-50/90 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/40',
+        badgeText: 'Belum Dijadwalkan',
+        compactBgClass: 'bg-slate-100 border-dashed border-slate-300 text-slate-500',
       };
     default:
       return {
@@ -218,8 +234,16 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
           Terlambat (Kerjakan!)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded bg-slate-200 border border-slate-300" />
+          <span className="h-3 w-3 rounded border border-slate-300 bg-slate-200" />
           Terkunci
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded border border-dashed border-amber-400 bg-amber-50" />
+          Soal Disiapkan
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded border border-dashed border-slate-300 bg-slate-50" />
+          Belum Dijadwalkan
         </span>
       </div>
 
@@ -255,7 +279,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                         key={tile.missionCode}
                         type="button"
                         onClick={() => onSelectTile(tile)}
-                        title={`${tile.missionCode} — ${tile.topicTitle} (${liveStatus})`}
+                        title={`${tile.missionCode} — ${tile.topicTitle} (${style.badgeText})`}
                         className={`relative flex h-11 w-full flex-col items-center justify-center rounded-xl border text-[10px] font-extrabold transition hover:scale-105 ${style.compactBgClass}`}
                       >
                         {liveStatus === 'OPEN_ON_TIME' && (
@@ -266,7 +290,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                         )}
                         <span>M{tile.missionNumber}</span>
                         {liveStatus === 'IN_PROGRESS' && (
-                          <span className="text-[9px] font-mono">
+                          <span className="font-mono text-[9px]">
                             {tile.answeredCount}/{tile.totalQuestions}
                           </span>
                         )}
@@ -274,6 +298,10 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                           <Star className="h-2.5 w-2.5 fill-amber-300 text-amber-200" />
                         )}
                         {liveStatus === 'LOCKED' && <Lock className="h-2.5 w-2.5 opacity-60" />}
+                        {liveStatus === 'PREPARING' && <BookOpen className="h-2.5 w-2.5 opacity-75" />}
+                        {liveStatus === 'UNSCHEDULED' && (
+                          <CalendarClock className="h-2.5 w-2.5 opacity-65" />
+                        )}
                       </button>
                     );
                   })}
@@ -320,7 +348,9 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                     {tiles.map((tile) => {
                       const liveStatus = computeLiveMissionStatus(tile, nowMs);
                       const style = getTileVisualStyle(liveStatus, tile.scorePercent);
-                      const deadlineMs = new Date(tile.deadlineAtISO).getTime();
+                      const deadlineMs = tile.deadlineAtISO
+                        ? new Date(tile.deadlineAtISO).getTime()
+                        : NaN;
                       const nextQ = Math.min(tile.totalQuestions, tile.answeredCount + 1);
 
                       return (
@@ -360,6 +390,12 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                               <AlertCircle className="h-3.5 w-3.5 text-rose-600" />
                             )}
                             {liveStatus === 'LOCKED' && <Lock className="h-3.5 w-3.5 opacity-70" />}
+                            {liveStatus === 'PREPARING' && (
+                              <BookOpen className="h-3.5 w-3.5 text-amber-700" />
+                            )}
+                            {liveStatus === 'UNSCHEDULED' && (
+                              <CalendarClock className="h-3.5 w-3.5 text-slate-400" />
+                            )}
                           </div>
 
                           {/* Middle / Bottom Status Content */}
@@ -425,6 +461,28 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                                 <p className="text-[10px] font-bold text-slate-400">Terkunci</p>
                                 <p className="mt-0.5 truncate text-[10px] font-medium text-slate-500">
                                   Buka {formatIndonesianDate(tile.openAtISO, 'EEE HH:mm')}
+                                </p>
+                              </>
+                            )}
+
+                            {liveStatus === 'PREPARING' && (
+                              <>
+                                <p className="text-[10px] font-extrabold text-amber-800">
+                                  Soal Disiapkan
+                                </p>
+                                <p className="mt-0.5 truncate text-[10px] font-medium text-amber-700">
+                                  Sedang disusun tutor
+                                </p>
+                              </>
+                            )}
+
+                            {liveStatus === 'UNSCHEDULED' && (
+                              <>
+                                <p className="text-[10px] font-bold text-slate-600">
+                                  Belum Dijadwalkan
+                                </p>
+                                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-500">
+                                  Menunggu jadwal tutor
                                 </p>
                               </>
                             )}

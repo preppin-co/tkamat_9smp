@@ -8,6 +8,8 @@ import type {
 export type MissionNumber = 1 | 2 | 3 | 4;
 
 export type MissionWindowStatus =
+  | 'UNSCHEDULED'
+  | 'PREPARING'
   | 'LOCKED'
   | 'OPEN_ON_TIME'
   | 'IN_PROGRESS'
@@ -111,6 +113,7 @@ export interface MissionTileSummary {
   openAtISO: string;
   deadlineAtISO: string;
   status: MissionWindowStatus;
+  questionsReady?: boolean;
   answeredCount: number; // 0..5
   totalQuestions: number; // 5
   scorePercent?: number;

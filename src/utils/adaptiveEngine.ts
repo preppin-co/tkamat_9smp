@@ -154,17 +154,10 @@ export function selectNextAdaptiveQuestion(params: {
 
   const fallbackLevels = LEVEL_FALLBACK_ORDER[targetLevel];
 
-  // Prioritas 1: minggu yang sama sesuai urutan level target -> level terdekat
+  // Hanya ambil soal aktif dari minggu yang sama sesuai urutan level target -> level terdekat.
+  // Jangan pernah mengambil soal dari minggu lain agar materi tetap akurat sesuai topik RPP.
   for (const lvl of fallbackLevels) {
     const matches = weekPool.filter((q) => q.level === lvl);
-    const chosen = pickFormatBalancedQuestion(matches, servedTypesInAttempt);
-    if (chosen) return chosen;
-  }
-
-  // Prioritas 2 (fallback demo untuk minggu 3..15 bila bank soal minggu tsb belum diimpor):
-  const otherWeeksPool = activeBank.filter((q) => !excludeQuestionIds.has(q.questionId));
-  for (const lvl of fallbackLevels) {
-    const matches = otherWeeksPool.filter((q) => q.level === lvl);
     const chosen = pickFormatBalancedQuestion(matches, servedTypesInAttempt);
     if (chosen) return chosen;
   }

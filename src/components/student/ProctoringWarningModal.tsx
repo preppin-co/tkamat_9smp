@@ -1,11 +1,21 @@
-import React from 'react';
-import { AlertOctagon, AlertTriangle, Flame, ShieldAlert, Sparkles } from 'lucide-react';
+import React, { useEffect, useId, useRef } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
+  Flame,
+  Loader2,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
 import type { LogProctoringEventResponse, ProctoringEventType } from '@/types';
 
 export interface ActiveProctoringAlert {
+  clientEventId?: string;
   response: LogProctoringEventResponse;
   eventType: ProctoringEventType;
   awayDurationSeconds: number;
+  syncingServer?: boolean;
 }
 
 interface ProctoringWarningModalProps {
@@ -17,9 +27,32 @@ export const ProctoringWarningModal: React.FC<ProctoringWarningModalProps> = ({
   alert,
   onAcknowledge,
 }) => {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const titleId = useId();
+  const isOpen = Boolean(alert && alert.response.warningLevel !== 'SOFT');
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isOpen) {
+      if (!dialog.open && typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      }
+    } else if (dialog.open && typeof dialog.close === 'function') {
+      dialog.close();
+    }
+
+    return () => {
+      if (dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+    };
+  }, [isOpen]);
+
   if (!alert || alert.response.warningLevel === 'SOFT') return null;
 
-  const { response, eventType, awayDurationSeconds } = alert;
+  const { response, eventType, awayDurationSeconds, syncingServer } = alert;
   const level = response.warningLevel;
 
   const isYellow = level === 'YELLOW_WARNING';
@@ -33,9 +66,18 @@ export const ProctoringWarningModal: React.FC<ProctoringWarningModalProps> = ({
         : 'mencoba menyalin konten soal';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        // Wajib klik tombol konfirmasi agar siswa membaca peringatan proctoring
+        e.preventDefault();
+      }}
+      {...({ closedby: 'none' } as Record<string, string>)}
+      className="m-auto w-full max-w-lg bg-transparent p-4 backdrop:bg-slate-950/75 backdrop:backdrop-blur-sm"
+    >
       <div
-        className={`w-full max-w-lg overflow-hidden rounded-3xl border-2 bg-white shadow-2xl ${
+        className={`w-full overflow-hidden rounded-3xl border-2 bg-white shadow-2xl ${
           isYellow
             ? 'border-amber-400'
             : isRed
@@ -69,13 +111,13 @@ export const ProctoringWarningModal: React.FC<ProctoringWarningModalProps> = ({
                     ? `Penalti Proctoring Aktif (${response.violationCount}/3)`
                     : `Pelanggaran Kritis (${response.violationCount}x) · FLAG_INTEGRITY`}
               </p>
-              <h2 className="mt-0.5 text-lg font-extrabold leading-tight">
+              <h1 id={titleId} className="mt-0.5 text-lg font-extrabold leading-tight">
                 {isYellow
                   ? 'Kamu Terdeteksi Meninggalkan Halaman Misi!'
                   : isRed
                     ? 'Poin & Streak Dikurangi Secara Otomatis!'
                     : 'Sesi Ditandai FLAG_INTEGRITY untuk Tutor & Orang Tua'}
-              </h2>
+              </h1>
             </div>
           </div>
         </div>
@@ -116,8 +158,24 @@ export const ProctoringWarningModal: React.FC<ProctoringWarningModalProps> = ({
             </div>
           )}
 
+          {/* Background server sync indicator */}
+          <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-500">
+            {syncingServer ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+                <span>Mencatat pelanggaran ke log server di latar belakang...</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Tercatat resmi di log proctoring server</span>
+              </>
+            )}
+          </div>
+
           <button
             type="button"
+            autoFocus
             onClick={onAcknowledge}
             className={`w-full rounded-2xl px-5 py-3 text-sm font-extrabold text-white shadow-sm transition ${
               isYellow
@@ -131,6 +189,6 @@ export const ProctoringWarningModal: React.FC<ProctoringWarningModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

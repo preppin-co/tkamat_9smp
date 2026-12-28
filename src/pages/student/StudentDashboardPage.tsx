@@ -53,6 +53,8 @@ export const StudentDashboardPage: React.FC = () => {
       withStatus.find((x) => x.liveStatus === 'OPEN_ON_TIME') ??
       withStatus.find((x) => x.liveStatus === 'OPEN_LATE') ??
       withStatus.find((x) => x.liveStatus === 'LOCKED') ??
+      withStatus.find((x) => x.liveStatus === 'PREPARING') ??
+      withStatus.find((x) => x.liveStatus === 'UNSCHEDULED') ??
       withStatus[withStatus.length - 1]
     );
   }, [missionGrid, nowMs]);
@@ -148,7 +150,11 @@ export const StudentDashboardPage: React.FC = () => {
                       ? 'Misi Aktif Sekarang (On-Time 36 Jam)'
                       : spotlight.liveStatus === 'OPEN_LATE'
                         ? 'Misi Terlambat — Segera Tuntaskan!'
-                        : 'Misi Berikutnya'}
+                        : spotlight.liveStatus === 'PREPARING'
+                          ? 'Soal Sedang Disiapkan Tutor'
+                          : spotlight.liveStatus === 'UNSCHEDULED'
+                            ? 'Menunggu Jadwal Tutor'
+                            : 'Misi Berikutnya'}
                 </span>
                 <span className="rounded-lg bg-black/20 px-2.5 py-0.5 font-mono text-xs font-bold">
                   {spotlight.tile.missionCode}

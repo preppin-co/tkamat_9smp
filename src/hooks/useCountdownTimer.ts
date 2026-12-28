@@ -55,10 +55,15 @@ export function computeLiveMissionStatus(
     return tile.status;
   }
 
-  const openMs = new Date(tile.openAtISO).getTime();
-  const deadlineMs = new Date(tile.deadlineAtISO).getTime();
+  const openMs = tile.openAtISO ? new Date(tile.openAtISO).getTime() : NaN;
+  const deadlineMs = tile.deadlineAtISO ? new Date(tile.deadlineAtISO).getTime() : NaN;
+
+  if (!Number.isFinite(openMs) || !Number.isFinite(deadlineMs)) {
+    return 'UNSCHEDULED';
+  }
 
   if (nowMs < openMs) return 'LOCKED';
+  if (tile.questionsReady === false) return 'PREPARING';
   if (nowMs <= deadlineMs) return 'OPEN_ON_TIME';
   return 'OPEN_LATE';
 }

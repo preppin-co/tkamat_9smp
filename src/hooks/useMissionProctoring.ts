@@ -2,6 +2,18 @@ import { useCallback, useEffect, useRef } from 'react';
 import { gasApi } from '@/services/gasApi';
 import type { LogProctoringEventResponse, ProctoringEventType } from '@/types';
 
+export interface ImmediateProctoringEvent {
+  clientEventId: string;
+  eventType: ProctoringEventType;
+  awayDurationSeconds: number;
+}
+
+export interface ProctoringViolationMeta {
+  eventType: ProctoringEventType;
+  awayDurationSeconds: number;
+  clientEventId?: string;
+}
+
 export interface UseMissionProctoringOptions {
   /** Aktif HANYA saat soal aktif sedang dikerjakan (jeda otomatis saat baca pembahasan atau mode review) */
   enabled: boolean;
@@ -10,9 +22,11 @@ export interface UseMissionProctoringOptions {
   missionCode: string | null;
   /** Grace period dalam detik untuk mencegah false positive (default 2 detik) */
   graceSeconds?: number;
+  /** Dipanggil SEKETIKA (0 ms, sinkron) saat siswa kembali dari pindah tab/jendela >= graceSeconds sebelum server selesai merespons */
+  onImmediateViolation?: (event: ImmediateProctoringEvent) => void;
   onViolationLogged: (
     response: LogProctoringEventResponse,
-    meta: { eventType: ProctoringEventType; awayDurationSeconds: number },
+    meta: ProctoringViolationMeta,
   ) => void;
   onSoftNotice?: (message: string) => void;
 }
@@ -33,9 +47,10 @@ export interface AttachMissionProctoringOptions {
   studentId: string;
   missionCode: string;
   graceSeconds?: number;
+  onImmediateViolation?: (event: ImmediateProctoringEvent) => void;
   onViolationLogged: (
     response: LogProctoringEventResponse,
-    meta: { eventType: ProctoringEventType; awayDurationSeconds: number },
+    meta: ProctoringViolationMeta,
   ) => void;
   onSoftNotice?: (message: string) => void;
   /** Dependency injection opsional untuk pengujian DOM event secara deterministik */
@@ -54,6 +69,7 @@ export function attachMissionProctoringListeners({
   studentId,
   missionCode,
   graceSeconds = 2,
+  onImmediateViolation,
   onViolationLogged,
   onSoftNotice,
   doc = document,
@@ -64,10 +80,12 @@ export function attachMissionProctoringListeners({
   let leaveStartedAt: number | null = null;
   let leaveEventType: 'TAB_SWITCH' | 'WINDOW_BLUR' = 'TAB_SWITCH';
   let lastCopyWarnAt = 0;
+  let eventSeq = 0;
 
   const reportEvent = async (
     eventType: ProctoringEventType,
     awayDurationSeconds: number,
+    clientEventId?: string,
   ) => {
     const res = await logEventFn({
       attemptId,
@@ -77,7 +95,7 @@ export function attachMissionProctoringListeners({
       awayDurationSeconds,
     });
     if (res.ok && res.data) {
-      onViolationLogged(res.data, { eventType, awayDurationSeconds });
+      onViolationLogged(res.data, { eventType, awayDurationSeconds, clientEventId });
     }
   };
 
@@ -93,7 +111,8 @@ export function attachMissionProctoringListeners({
 
   const finishLeave = () => {
     if (leaveStartedAt === null) return;
-    const elapsedMs = Math.max(0, nowFn() - leaveStartedAt);
+    const now = nowFn();
+    const elapsedMs = Math.max(0, now - leaveStartedAt);
     const awayExactSec = elapsedMs / 1000;
     const eventType = leaveEventType;
     leaveStartedAt = null;
@@ -108,7 +127,17 @@ export function attachMissionProctoringListeners({
     }
 
     const roundedAway = Math.max(graceSeconds, Math.round(awayExactSec));
-    void reportEvent(eventType, roundedAway);
+    const clientEventId = `local-proc-${now}-${++eventSeq}`;
+
+    // Tampilkan peringatan proctoring secara INSTAN (0 ms) tepat saat siswa kembali fokus,
+    // sementara pencatatan resmi ke server GAS berjalan di latar belakang.
+    onImmediateViolation?.({
+      clientEventId,
+      eventType,
+      awayDurationSeconds: roundedAway,
+    });
+
+    void reportEvent(eventType, roundedAway, clientEventId);
   };
 
   const handleVisibilityChange: EventListener = () => {
@@ -129,6 +158,12 @@ export function attachMissionProctoringListeners({
     }
   };
 
+  const handleReturnInteraction: EventListener = () => {
+    if (leaveStartedAt !== null && !doc.hidden) {
+      finishLeave();
+    }
+  };
+
   const handleBlockedCopyAction: EventListener = (e) => {
     e.preventDefault();
     const now = nowFn();
@@ -141,6 +176,9 @@ export function attachMissionProctoringListeners({
   };
 
   const handleKeyDown: EventListener = (rawEvent) => {
+    if (leaveStartedAt !== null && !doc.hidden) {
+      finishLeave();
+    }
     const e = rawEvent as KeyboardEvent;
     const key = (e.key ?? '').toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x')) {
@@ -158,6 +196,7 @@ export function attachMissionProctoringListeners({
   doc.addEventListener('visibilitychange', handleVisibilityChange);
   win.addEventListener('blur', handleWindowBlur);
   win.addEventListener('focus', handleWindowFocus);
+  doc.addEventListener('pointerdown', handleReturnInteraction);
   doc.addEventListener('contextmenu', handleBlockedCopyAction);
   doc.addEventListener('copy', handleBlockedCopyAction);
   doc.addEventListener('cut', handleBlockedCopyAction);
@@ -168,6 +207,7 @@ export function attachMissionProctoringListeners({
     doc.removeEventListener('visibilitychange', handleVisibilityChange);
     win.removeEventListener('blur', handleWindowBlur);
     win.removeEventListener('focus', handleWindowFocus);
+    doc.removeEventListener('pointerdown', handleReturnInteraction);
     doc.removeEventListener('contextmenu', handleBlockedCopyAction);
     doc.removeEventListener('copy', handleBlockedCopyAction);
     doc.removeEventListener('cut', handleBlockedCopyAction);
@@ -178,9 +218,10 @@ export function attachMissionProctoringListeners({
 /**
  * Hook Proctoring Browser (Fitur 6 Blueprint):
  * - Memantau `document.visibilitychange` (pindah tab / minimize di desktop & HP)
- * - Memantau `window.blur` / `window.focus` (pindah aplikasi / kalkulator / split-screen)
+ * - Memantau `window.blur` / `window.focus` + interaksi kembali (pindah aplikasi / kalkulator / split-screen)
  * - Memblokir klik kanan (`contextmenu`), `copy`, `cut`, dan shortcut Ctrl+C / Cmd+C
  * - Menerapkan grace period 2 detik agar sentuhan notifikasi OS tidak langsung memotong streak
+ * - Memicu peringatan secara instan (0 ms) via `onImmediateViolation` lalu menyinkronkan ke server GAS
  * - Otomatis jeda saat `enabled === false` (membaca pembahasan / mode review)
  */
 export function useMissionProctoring({
@@ -189,19 +230,23 @@ export function useMissionProctoring({
   studentId,
   missionCode,
   graceSeconds = 2,
+  onImmediateViolation,
   onViolationLogged,
   onSoftNotice,
 }: UseMissionProctoringOptions): void {
+  const onImmediateViolationRef = useRef(onImmediateViolation);
   const onViolationLoggedRef = useRef(onViolationLogged);
   const onSoftNoticeRef = useRef(onSoftNotice);
+  onImmediateViolationRef.current = onImmediateViolation;
   onViolationLoggedRef.current = onViolationLogged;
   onSoftNoticeRef.current = onSoftNotice;
 
+  const stableOnImmediate = useCallback((event: ImmediateProctoringEvent) => {
+    onImmediateViolationRef.current?.(event);
+  }, []);
+
   const stableOnViolation = useCallback(
-    (
-      response: LogProctoringEventResponse,
-      meta: { eventType: ProctoringEventType; awayDurationSeconds: number },
-    ) => {
+    (response: LogProctoringEventResponse, meta: ProctoringViolationMeta) => {
       onViolationLoggedRef.current(response, meta);
     },
     [],
@@ -218,8 +263,18 @@ export function useMissionProctoring({
       studentId,
       missionCode,
       graceSeconds,
+      onImmediateViolation: stableOnImmediate,
       onViolationLogged: stableOnViolation,
       onSoftNotice: stableOnSoftNotice,
     });
-  }, [enabled, attemptId, studentId, missionCode, graceSeconds, stableOnViolation, stableOnSoftNotice]);
+  }, [
+    enabled,
+    attemptId,
+    studentId,
+    missionCode,
+    graceSeconds,
+    stableOnImmediate,
+    stableOnViolation,
+    stableOnSoftNotice,
+  ]);
 }

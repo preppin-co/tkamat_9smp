@@ -61,14 +61,17 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
   if (!tile) return null;
 
   const liveStatus = computeLiveMissionStatus(tile, nowMs);
-  const openMs = new Date(tile.openAtISO).getTime();
-  const deadlineMs = new Date(tile.deadlineAtISO).getTime();
+  const openMs = tile.openAtISO ? new Date(tile.openAtISO).getTime() : NaN;
+  const deadlineMs = tile.deadlineAtISO ? new Date(tile.deadlineAtISO).getTime() : NaN;
+  const hasValidSchedule = Number.isFinite(openMs) && Number.isFinite(deadlineMs);
   const role = MISSION_PEDAGOGICAL_ROLES[tile.missionNumber];
 
   const isCompleted =
     liveStatus === 'COMPLETED_ON_TIME' || liveStatus === 'COMPLETED_LATE';
   const isInProgress = liveStatus === 'IN_PROGRESS';
   const isLocked = liveStatus === 'LOCKED';
+  const isUnscheduled = liveStatus === 'UNSCHEDULED';
+  const isPreparing = liveStatus === 'PREPARING';
   const isOpenOnTime = liveStatus === 'OPEN_ON_TIME';
   const isOpenLate = liveStatus === 'OPEN_LATE';
 
@@ -88,7 +91,11 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
             ? 'bg-indigo-600'
             : liveStatus === 'OPEN_LATE'
               ? 'bg-rose-600'
-              : 'bg-slate-600';
+              : liveStatus === 'PREPARING'
+                ? 'bg-amber-600'
+                : liveStatus === 'UNSCHEDULED'
+                  ? 'bg-slate-700'
+                  : 'bg-slate-600';
 
   return (
     <div
@@ -134,54 +141,117 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
         <div className="space-y-4 p-6">
           <p className="text-xs leading-relaxed text-slate-600">{role.desc}</p>
 
-          {/* Jendela 36 Jam */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-            <div className="flex items-center gap-1.5 font-extrabold text-slate-800">
-              <CalendarClock className="h-4 w-4 text-indigo-600" />
-              Jendela Misi 36 Jam (Siklus 168 Jam Mingguan)
-            </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <div className="rounded-xl bg-white p-2.5 border border-slate-200">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Waktu Buka</p>
-                <p className="mt-0.5 font-bold text-slate-800">
-                  {formatIndonesianDate(tile.openAtISO, 'EEE, d MMM · HH:mm')} WIB
-                </p>
+          {/* Jendela 36 Jam (hanya tampil jika jadwal sudah diatur tutor) */}
+          {hasValidSchedule && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+              <div className="flex items-center gap-1.5 font-extrabold text-slate-800">
+                <CalendarClock className="h-4 w-4 text-indigo-600" />
+                Jendela Misi 36 Jam (Siklus 168 Jam Mingguan)
               </div>
-              <div className="rounded-xl bg-white p-2.5 border border-slate-200">
-                <p className="text-[10px] font-bold uppercase text-slate-400">
-                  Batas On-Time (+36 Jam)
-                </p>
-                <p className="mt-0.5 font-bold text-slate-800">
-                  {formatIndonesianDate(tile.deadlineAtISO, 'EEE, d MMM · HH:mm')} WIB
-                </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Waktu Buka</p>
+                  <p className="mt-0.5 font-bold text-slate-800">
+                    {formatIndonesianDate(tile.openAtISO, 'EEE, d MMM · HH:mm')} WIB
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">
+                    Batas On-Time (+36 Jam)
+                  </p>
+                  <p className="mt-0.5 font-bold text-slate-800">
+                    {formatIndonesianDate(tile.deadlineAtISO, 'EEE, d MMM · HH:mm')} WIB
+                  </p>
+                </div>
               </div>
-            </div>
 
-            {/* Live Countdown inside modal */}
-            {isOpenOnTime && (
-              <div className="mt-2.5 flex items-center justify-between rounded-xl bg-indigo-600 px-3.5 py-2 text-white">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
-                  <Clock className="h-3.5 w-3.5" />
-                  Sisa Waktu On-Time
-                </span>
-                <span className="font-mono text-sm font-extrabold tracking-wider">
-                  {formatCountdownHMS(deadlineMs - nowMs, 'COLON')}
-                </span>
-              </div>
-            )}
+              {/* Live Countdown inside modal */}
+              {isOpenOnTime && (
+                <div className="mt-2.5 flex items-center justify-between rounded-xl bg-indigo-600 px-3.5 py-2 text-white">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
+                    <Clock className="h-3.5 w-3.5" />
+                    Sisa Waktu On-Time
+                  </span>
+                  <span className="font-mono text-sm font-extrabold tracking-wider">
+                    {formatCountdownHMS(deadlineMs - nowMs, 'COLON')}
+                  </span>
+                </div>
+              )}
 
-            {isLocked && (
-              <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-200 px-3.5 py-2 text-slate-700">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
-                  <Lock className="h-3.5 w-3.5" />
-                  Terbuka Dalam
-                </span>
-                <span className="font-mono text-xs font-extrabold">
-                  {formatCountdownHMS(openMs - nowMs, 'ID_SHORT')}
-                </span>
+              {isLocked && (
+                <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-200 px-3.5 py-2 text-slate-700">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
+                    <Lock className="h-3.5 w-3.5" />
+                    Terbuka Dalam
+                  </span>
+                  <span className="font-mono text-xs font-extrabold">
+                    {formatCountdownHMS(openMs - nowMs, 'ID_SHORT')}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Pesan Edukasi: Jadwal Belum Diatur Tutor */}
+          {isUnscheduled && (
+            <div className="space-y-2.5 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-slate-700">
+              <div className="flex items-start gap-2.5">
+                <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
+                <div>
+                  <p className="font-extrabold text-indigo-950">
+                    Misi Ini Belum Dijadwalkan oleh Tutormu
+                  </p>
+                  <p className="mt-1 leading-relaxed text-slate-700">
+                    Setiap misi TKA dibuka bertahap sesuai progres belajarmu agar pemahaman
+                    materi terbangun runtut dari konsep dasar hingga penalaran. Tenang, misi ini
+                    belum dihitung terlambat!
+                  </p>
+                </div>
               </div>
-            )}
-          </div>
+              <div className="rounded-xl border border-indigo-100 bg-white/90 p-3">
+                <p className="font-extrabold text-indigo-900">
+                  Tips belajar sambil menunggu jadwal dibuka:
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-slate-600">
+                  <li>
+                    Buka kembali <strong>Review Pembahasan</strong> pada misi yang sudah tuntas
+                    untuk memperkuat pemahaman konsep sebelumnya.
+                  </li>
+                  <li>
+                    Tinjau kembali soal yang sempat salah atau melewati target waktu 150 detik.
+                  </li>
+                  <li>
+                    Kabari tutormu bila sesi tatap muka topik <strong>{tile.topicTitle}</strong>{' '}
+                    sudah berlangsung agar jadwalnya segera diaktifkan.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {/* Pesan Edukasi: Jadwal Terbuka tapi Bank Soal Minggu Belum Diisi Tutor */}
+          {isPreparing && (
+            <div className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <div>
+                  <p className="font-extrabold text-amber-950">
+                    Soal Materi Week {tile.weekNumber} Sedang Disiapkan Tutor
+                  </p>
+                  <p className="mt-1 leading-relaxed text-amber-900">
+                    Paket soal adaptif khusus topik <strong>{tile.topicTitle}</strong> sedang
+                    disusun oleh tutormu. Agar latihanmu tetap akurat sesuai materi minggu ini,
+                    sistem tidak menampilkan soal dari minggu lain.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-xl border border-amber-200/80 bg-white/90 p-3 text-[11px] leading-relaxed text-slate-700">
+                Manfaatkan waktu ini untuk merangkum konsep inti <strong>{tile.topicTitle}</strong>{' '}
+                atau mengulang pembahasan misi sebelumnya, lalu konfirmasi ke tutormu agar bank
+                soal segera diaktifkan.
+              </div>
+            </div>
+          )}
 
           {/* Status-Specific Blocks */}
           {isInProgress && (
@@ -229,7 +299,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
           {isCompleted && (
             <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-white p-2.5 border border-slate-200">
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Skor Akhir</p>
                   <p className="mt-0.5 flex items-center justify-center gap-1 text-base font-extrabold text-emerald-700">
                     {(tile.scorePercent ?? 0) >= 80 && (
@@ -242,7 +312,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-white p-2.5 border border-slate-200">
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Poin</p>
                   <p className="mt-0.5 flex items-center justify-center gap-1 text-base font-extrabold text-indigo-700">
                     <Sparkles className="h-3.5 w-3.5" />+{tile.pointsEarned ?? 0}
@@ -252,13 +322,13 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-white p-2.5 border border-slate-200">
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Level Akhir</p>
                   <p className="mt-0.5 flex items-center justify-center gap-1 text-base font-extrabold text-slate-900">
                     <Award className="h-3.5 w-3.5 text-brand-navy" />
                     {tile.endAdaptiveLevel ?? 'L1'}
                   </p>
-                  <p className="text-[10px] text-slate-500 truncate">
+                  <p className="truncate text-[10px] text-slate-500">
                     {tile.endAdaptiveLevel
                       ? ADAPTIVE_LEVEL_LABELS[tile.endAdaptiveLevel].split(' ')[2]?.replace(/[()]/g, '') ?? ''
                       : ''}
@@ -289,6 +359,28 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
             >
               Tutup
             </button>
+
+            {isUnscheduled && (
+              <button
+                type="button"
+                disabled
+                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-xl bg-slate-200 px-5 py-2.5 text-xs font-bold text-slate-500"
+              >
+                <CalendarClock className="h-4 w-4" />
+                Menunggu Jadwal Tutor
+              </button>
+            )}
+
+            {isPreparing && (
+              <button
+                type="button"
+                disabled
+                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-xl bg-amber-100 px-5 py-2.5 text-xs font-bold text-amber-800"
+              >
+                <BookOpen className="h-4 w-4" />
+                Soal Sedang Disiapkan
+              </button>
+            )}
 
             {isLocked && (
               <button

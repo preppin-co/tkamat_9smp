@@ -20,6 +20,15 @@
   font-size: 1.04em;
 }
 
+/* Native modal dialog scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 /* Mandatory WYSIWYG Colored PDF & A4 Print Architecture */
 @media print {
   @page {

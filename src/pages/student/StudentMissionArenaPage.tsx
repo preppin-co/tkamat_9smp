@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BookOpenCheck,
+  CalendarClock,
   CheckCircle2,
   Cloud,
   CloudOff,
@@ -30,7 +31,11 @@ import {
 } from '@/components/student/QuestionRenderer';
 import { QuestionTimerBar } from '@/components/student/QuestionTimerBar';
 import { useStudentAuth } from '@/context/StudentAuthContext';
-import { useMissionProctoring } from '@/hooks/useMissionProctoring';
+import { RPP_WEEK_TEMPLATES } from '@/data/rppSeed';
+import {
+  useMissionProctoring,
+  type ImmediateProctoringEvent,
+} from '@/hooks/useMissionProctoring';
 import {
   clearLocalDraft,
   enqueueOfflineSubmission,
@@ -53,6 +58,7 @@ import type {
   SubmitAnswerPayload,
   SubmitAnswerResponse,
 } from '@/types';
+import { getIntegrityStatus } from '@/utils/scoring';
 
 interface AttemptMeta {
   attemptId: string;
@@ -112,6 +118,18 @@ export const StudentMissionArenaPage: React.FC = () => {
 
   const softNoticeTimeoutRef = useRef<number | null>(null);
   const loadSeqRef = useRef<number>(0);
+  const optimisticViolationCountRef = useRef<number>(0);
+  const optimisticPointsRef = useRef<number>(session?.gamification.totalPoints ?? 0);
+  const optimisticStreakRef = useRef<number>(session?.gamification.currentStreak ?? 0);
+  const pendingProctorSyncsRef = useRef<number>(0);
+  const dismissedProctorIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (pendingProctorSyncsRef.current === 0 && session?.gamification) {
+      optimisticPointsRef.current = session.gamification.totalPoints;
+      optimisticStreakRef.current = session.gamification.currentStreak;
+    }
+  }, [session?.gamification]);
 
   const showSoftNotice = useCallback((msg: string) => {
     setSoftNotice(msg);
@@ -151,6 +169,10 @@ export const StudentMissionArenaPage: React.FC = () => {
     }
 
     const data = res.data;
+    optimisticViolationCountRef.current = data.violationCount;
+    pendingProctorSyncsRef.current = 0;
+    dismissedProctorIdsRef.current.clear();
+
     setAttemptMeta({
       attemptId: data.attemptId,
       missionCode: data.missionCode,
@@ -233,37 +255,145 @@ export const StudentMissionArenaPage: React.FC = () => {
     !submitting &&
     pendingOfflinePayload === null;
 
-  const handleViolationLogged = useCallback(
-    (
-      response: LogProctoringEventResponse,
-      meta: { eventType: ProctoringEventType; awayDurationSeconds: number },
-    ) => {
+  const handleImmediateViolation = useCallback(
+    (event: ImmediateProctoringEvent) => {
+      pendingProctorSyncsRef.current += 1;
+      const vNum = optimisticViolationCountRef.current + 1;
+      optimisticViolationCountRef.current = vNum;
+
+      const penaltyStart = dashboard?.configSnapshot.proctorStreakPenaltyStart ?? 2;
+      const pointDeductionCfg = dashboard?.configSnapshot.proctorPointDeduction ?? 15;
+      const streakDeductionCfg = dashboard?.configSnapshot.proctorStreakDeduction ?? 1;
+
+      let warningLevel: LogProctoringEventResponse['warningLevel'] = 'YELLOW_WARNING';
+      let pointsDeducted = 0;
+      let streakDeducted = 0;
+
+      if (vNum >= 3) {
+        warningLevel = 'CRITICAL_FLAG';
+        pointsDeducted = Math.max(20, pointDeductionCfg + 5);
+        streakDeducted = Math.max(2, streakDeductionCfg * 2);
+      } else if (vNum >= penaltyStart) {
+        warningLevel = 'RED_PENALTY';
+        pointsDeducted = pointDeductionCfg;
+        streakDeducted = streakDeductionCfg;
+      }
+
+      const updatedTotalPoints = Math.max(0, optimisticPointsRef.current - pointsDeducted);
+      const updatedStreak = Math.max(0, optimisticStreakRef.current - streakDeducted);
+      optimisticPointsRef.current = updatedTotalPoints;
+      optimisticStreakRef.current = updatedStreak;
+
+      const integrityStatus = getIntegrityStatus(vNum);
+      const optimisticResponse: LogProctoringEventResponse = {
+        eventId: event.clientEventId,
+        violationCount: vNum,
+        warningLevel,
+        pointsDeducted,
+        streakDeducted,
+        updatedStreak,
+        updatedTotalPoints,
+        integrityStatus,
+      };
+
       setAttemptMeta((prev) =>
         prev
           ? {
               ...prev,
-              violationCount: response.violationCount,
-              integrityStatus: response.integrityStatus,
+              violationCount: vNum,
+              integrityStatus,
             }
           : prev,
       );
 
-      // Update real-time Streak & Poin di HUD Siswa
       patchGamification({
-        currentStreak: response.updatedStreak,
-        totalPoints: response.updatedTotalPoints,
+        currentStreak: updatedStreak,
+        totalPoints: updatedTotalPoints,
       });
 
+      setProctoringAlert({
+        clientEventId: event.clientEventId,
+        response: optimisticResponse,
+        eventType: event.eventType,
+        awayDurationSeconds: event.awayDurationSeconds,
+        syncingServer: true,
+      });
+    },
+    [dashboard?.configSnapshot, patchGamification],
+  );
+
+  const handleViolationLogged = useCallback(
+    (
+      response: LogProctoringEventResponse,
+      meta: {
+        eventType: ProctoringEventType;
+        awayDurationSeconds: number;
+        clientEventId?: string;
+      },
+    ) => {
+      if (meta.clientEventId) {
+        pendingProctorSyncsRef.current = Math.max(0, pendingProctorSyncsRef.current - 1);
+      }
+
+      // Sinkronkan angka otoritatif dari server begitu tidak ada antrean proctoring lain yang sedang terbang
+      if (pendingProctorSyncsRef.current === 0) {
+        optimisticViolationCountRef.current = response.violationCount;
+        optimisticPointsRef.current = response.updatedTotalPoints;
+        optimisticStreakRef.current = response.updatedStreak;
+
+        setAttemptMeta((prev) =>
+          prev
+            ? {
+                ...prev,
+                violationCount: response.violationCount,
+                integrityStatus: response.integrityStatus,
+              }
+            : prev,
+        );
+
+        patchGamification({
+          currentStreak: response.updatedStreak,
+          totalPoints: response.updatedTotalPoints,
+        });
+      }
+
       if (response.warningLevel !== 'SOFT') {
-        setProctoringAlert({
-          response,
-          eventType: meta.eventType,
-          awayDurationSeconds: meta.awayDurationSeconds,
+        if (meta.clientEventId && dismissedProctorIdsRef.current.has(meta.clientEventId)) {
+          return;
+        }
+        setProctoringAlert((prev) => {
+          if (meta.clientEventId && prev) {
+            if (prev.clientEventId === meta.clientEventId) {
+              return {
+                ...prev,
+                response,
+                syncingServer: false,
+              };
+            }
+            // Jangan menimpa peringatan baru yang lebih mutakhir
+            return prev;
+          }
+          return {
+            clientEventId: meta.clientEventId,
+            response,
+            eventType: meta.eventType,
+            awayDurationSeconds: meta.awayDurationSeconds,
+            syncingServer: false,
+          };
         });
       }
     },
     [patchGamification],
   );
+
+  const handleAcknowledgeProctoring = useCallback(() => {
+    setProctoringAlert((prev) => {
+      if (prev?.clientEventId) {
+        dismissedProctorIdsRef.current.add(prev.clientEventId);
+      }
+      return null;
+    });
+  }, []);
 
   useMissionProctoring({
     enabled: proctoringEnabled,
@@ -271,6 +401,7 @@ export const StudentMissionArenaPage: React.FC = () => {
     studentId: session?.studentId ?? null,
     missionCode: attemptMeta?.missionCode ?? null,
     graceSeconds: dashboard?.configSnapshot.proctorGraceSeconds ?? 2,
+    onImmediateViolation: handleImmediateViolation,
     onViolationLogged: handleViolationLogged,
     onSoftNotice: showSoftNotice,
   });
@@ -480,7 +611,120 @@ export const StudentMissionArenaPage: React.FC = () => {
   }
 
   if (fatalError) {
+    const isNotScheduled = fatalError === 'MISSION_NOT_SCHEDULED';
+    const isNoQuestions = fatalError === 'NO_QUESTIONS_AVAILABLE';
     const isLockedTime = fatalError === 'MISSION_LOCKED_TIME';
+    const weekTemplate = RPP_WEEK_TEMPLATES[Math.max(0, Math.min(14, weekNumber - 1))];
+    const topicLabel = weekTemplate?.title ?? `Week ${weekNumber}`;
+
+    if (isNotScheduled) {
+      return (
+        <div className="mx-auto max-w-xl rounded-3xl border border-indigo-200 bg-white p-7 text-center shadow-sm sm:p-8">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <CalendarClock className="h-7 w-7" />
+          </div>
+          <span className="mt-3 inline-block rounded-full bg-indigo-50 px-3 py-1 font-mono text-[11px] font-extrabold text-indigo-700">
+            Week {weekNumber} · Misi {missionNumber}
+          </span>
+          <h1 className="mt-3 text-lg font-extrabold text-slate-900 sm:text-xl">
+            Misi Ini Belum Dijadwalkan oleh Tutormu
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+            Topik <strong>{topicLabel}</strong> belum diatur jadwal bukanya oleh tutor. Setiap misi
+            TKA dibuka secara bertahap mengikuti alur belajar mingguan agar kamu bisa menuntaskan
+            materi sebelumnya dengan kuat tanpa terburu-buru.
+          </p>
+
+          <div className="mt-5 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-left text-xs text-slate-700">
+            <p className="font-extrabold text-indigo-950">
+              Sambil menunggu jadwal misi ini dibuka, kamu bisa:
+            </p>
+            <ul className="mt-2 list-disc space-y-1.5 pl-4 leading-relaxed text-slate-600">
+              <li>
+                Membuka kembali <strong>Review Pembahasan</strong> misi minggu sebelumnya yang sudah
+                tuntas untuk mengokohkan konsep dasar.
+              </li>
+              <li>
+                Mencatat ulang pola soal atau rumus yang sebelumnya masih keliru atau memakan waktu
+                lebih dari 150 detik.
+              </li>
+              <li>
+                Menanyakan ke tutormu apabila sesi belajar <strong>{topicLabel}</strong> sudah
+                berlangsung agar jadwalnya segera diaktifkan.
+              </li>
+            </ul>
+          </div>
+
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <Link
+              to="/student"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-navy px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-navyDark"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Kembali ke Dashboard
+            </Link>
+          </div>
+        </div>
+      );
+    }
+
+    if (isNoQuestions) {
+      return (
+        <div className="mx-auto max-w-xl rounded-3xl border border-amber-200 bg-white p-7 text-center shadow-sm sm:p-8">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <BookOpenCheck className="h-7 w-7" />
+          </div>
+          <span className="mt-3 inline-block rounded-full bg-amber-50 px-3 py-1 font-mono text-[11px] font-extrabold text-amber-800">
+            Week {weekNumber} · Misi {missionNumber}
+          </span>
+          <h1 className="mt-3 text-lg font-extrabold text-slate-900 sm:text-xl">
+            Soal Materi Week {weekNumber} Sedang Disiapkan Tutor
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+            Bank soal adaptif (L1–L3) untuk topik <strong>{topicLabel}</strong> belum tersedia di
+            sistem. Agar latihanmu tetap akurat dan sesuai kurikulum minggu ini, sistem sengaja
+            tidak menarik soal dari minggu lain.
+          </p>
+
+          <div className="mt-5 rounded-2xl border border-amber-100 bg-amber-50/70 p-4 text-left text-xs text-amber-950">
+            <p className="font-extrabold">Apa yang bisa kamu lakukan sekarang?</p>
+            <ul className="mt-2 list-disc space-y-1.5 pl-4 leading-relaxed text-amber-900">
+              <li>
+                Ulangi kembali catatan konsep inti &amp; contoh soal materi{' '}
+                <strong>{topicLabel}</strong>.
+              </li>
+              <li>
+                Buka kembali pembahasan soal minggu sebelumnya melalui Dashboard agar ritme
+                belajarmu tetap terjaga.
+              </li>
+              <li>
+                Kabari tutormu bahwa soal Week {weekNumber} belum aktif, lalu tekan{' '}
+                <strong>Cek Lagi</strong> setelah tutor memasukkannya.
+              </li>
+            </ul>
+          </div>
+
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <Link
+              to="/student"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-navy px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-navyDark"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Kembali ke Dashboard
+            </Link>
+            <button
+              type="button"
+              onClick={() => void loadMissionSession()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Cek Lagi
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
         <div
@@ -497,7 +741,7 @@ export const StudentMissionArenaPage: React.FC = () => {
         </h1>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
           {isLockedTime
-            ? `Misi Minggu ${weekNumber} · Misi ${missionNumber} masih terkunci sesuai jadwal 36 jam. Pantau hitung mundurnya di Mini Activity Grid.`
+            ? `Misi Week ${weekNumber} · Misi ${missionNumber} (${topicLabel}) masih terkunci sesuai jadwal yang diatur tutormu. Pantau hitung mundurnya di Mini Activity Grid dan gunakan waktu ini untuk mengulang catatan materi sebelumnya.`
             : `Terjadi kendala saat menghubungi server (${fatalError}).`}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -872,7 +1116,7 @@ export const StudentMissionArenaPage: React.FC = () => {
       {/* Proctoring Escalation Modal */}
       <ProctoringWarningModal
         alert={proctoringAlert}
-        onAcknowledge={() => setProctoringAlert(null)}
+        onAcknowledge={handleAcknowledgeProctoring}
       />
     </div>
   );
