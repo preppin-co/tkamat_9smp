@@ -91,6 +91,11 @@ export const DEFAULT_CONFIG_RULE_ROWS: SheetConfigRuleRow[] = [
     configValue: 'DEMO-LOCAL-SECRET',
     description: 'Kunci pengaman komunikasi Frontend <-> GAS',
   },
+  {
+    configKey: 'TUTOR_PIN',
+    configValue: 'DEMO-TUTOR-PIN',
+    description: 'PIN / sandi akses Portal Tutor (/#/tutor) — ubah bebas lalu Refresh Cache',
+  },
 ];
 
 export function parseConfigRulesRows(rows: SheetConfigRuleRow[]): ConfigRulesMap {
@@ -127,5 +132,6 @@ export function parseConfigRulesRows(rows: SheetConfigRuleRow[]): ConfigRulesMap
     PROCTOR_POINT_DEDUCTION: num('PROCTOR_POINT_DEDUCTION', 15),
     FLAG_RELOAD_AS_INTERRUPT: (map.get('FLAG_RELOAD_AS_INTERRUPT') ?? 'TRUE').toUpperCase() === 'TRUE',
     API_SECRET_KEY: map.get('API_SECRET_KEY') ?? 'DEMO-LOCAL-SECRET',
+    TUTOR_PIN: String(map.get('TUTOR_PIN') ?? 'DEMO-TUTOR-PIN').trim() || 'DEMO-TUTOR-PIN',
   };
 }

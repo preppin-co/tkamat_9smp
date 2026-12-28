@@ -6,19 +6,22 @@ import {
   CalendarClock,
   FileText,
   GraduationCap,
-  Home,
   LayoutDashboard,
   ListTodo,
+  Lock,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 import { ModeBadge } from '@/components/common/ModeBadge';
 import { ManageStudentsModal } from '@/components/tutor/ManageStudentsModal';
+import { useTutorAuth } from '@/components/tutor/TutorAuthGate';
 import { useTutor } from '@/context/TutorContext';
 import { cn } from '@/utils/cn';
 
 export const TutorLayout: React.FC = () => {
   const { students, activeStudent, setActiveStudentId, conflicts, getCarryOverEntries } =
     useTutor();
+  const { lockTutor, syncStudentsFromSheets, syncingSheets } = useTutorAuth();
   const [manageOpen, setManageOpen] = useState(false);
 
   const activeCarryOverCount = getCarryOverEntries(activeStudent.studentId).length;
@@ -139,16 +142,29 @@ export const TutorLayout: React.FC = () => {
               </button>
             </div>
 
-            <div className="hidden xl:flex items-center gap-2">
-              <ModeBadge />
-              <Link
-                to="/"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-                title="Kembali ke Pemilihan Portal"
+            <div className="flex items-center gap-2">
+              <div className="hidden xl:block">
+                <ModeBadge />
+              </div>
+              <button
+                type="button"
+                onClick={() => void syncStudentsFromSheets()}
+                disabled={syncingSheets}
+                title="Sinkronkan nama & profil siswa terbaru dari Google Sheets Tab 2_Students"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 hover:text-brand-navy disabled:opacity-50"
               >
-                <Home className="h-3.5 w-3.5" />
-                Portal
-              </Link>
+                <RefreshCw className={`h-3.5 w-3.5 ${syncingSheets ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Sinkron Sheets</span>
+              </button>
+              <button
+                type="button"
+                onClick={lockTutor}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+                title="Kunci kembali Portal Tutor"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Kunci Tutor</span>
+              </button>
             </div>
           </div>
         </div>

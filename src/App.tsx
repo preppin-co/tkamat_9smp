@@ -2,9 +2,9 @@ import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { StudentLayout } from '@/components/layout/StudentLayout';
 import { TutorLayout } from '@/components/layout/TutorLayout';
+import { TutorAuthGate } from '@/components/tutor/TutorAuthGate';
 import { StudentAuthProvider } from '@/context/StudentAuthContext';
 import { TutorProvider } from '@/context/TutorContext';
-import { LandingPage } from '@/pages/LandingPage';
 import { StudentDashboardPage } from '@/pages/student/StudentDashboardPage';
 import { StudentLoginPage } from '@/pages/student/StudentLoginPage';
 import { StudentMissionArenaPage } from '@/pages/student/StudentMissionArenaPage';
@@ -18,15 +18,14 @@ import { TutorWorkspacePage } from '@/pages/tutor/TutorWorkspacePage';
 export const App: React.FC = () => {
   return (
     <Routes>
-      {/* Portal Selection Landing */}
-      <Route path="/" element={<LandingPage />} />
-
-      {/* Portal Tutor Routes (/tutor/*) */}
+      {/* Portal Tutor Terkunci PIN (/tutor/*) */}
       <Route
         path="/tutor"
         element={
           <TutorProvider>
-            <TutorLayout />
+            <TutorAuthGate>
+              <TutorLayout />
+            </TutorAuthGate>
           </TutorProvider>
         }
       >
@@ -41,14 +40,15 @@ export const App: React.FC = () => {
         <Route path="reports" element={<TutorReportGeneratorPage />} />
       </Route>
 
-      {/* Portal Web Master Siswa Routes (/student/*) */}
+      {/* Halaman Utama & Portal Web Master Siswa (Langsung Login PIN Pribadi — Tanpa Info Tutor/Teman) */}
       <Route
-        path="/student/*"
+        path="/*"
         element={
           <StudentAuthProvider>
             <Routes>
-              <Route path="login" element={<StudentLoginPage />} />
-              <Route element={<StudentLayout />}>
+              <Route index element={<StudentLoginPage />} />
+              <Route path="student/login" element={<StudentLoginPage />} />
+              <Route path="student" element={<StudentLayout />}>
                 <Route index element={<StudentDashboardPage />} />
                 <Route path="dashboard" element={<Navigate to="/student" replace />} />
                 <Route
@@ -60,14 +60,11 @@ export const App: React.FC = () => {
                   element={<StudentMissionReviewPage />}
                 />
               </Route>
-              <Route path="*" element={<Navigate to="/student" replace />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </StudentAuthProvider>
         }
       />
-
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 };

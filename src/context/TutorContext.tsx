@@ -30,6 +30,7 @@ import type {
   ScheduleConflict,
   StudentProfile,
   StudentWeekProgress,
+  TutorSheetStudentSummary,
 } from '@/types';
 import {
   detectScheduleConflicts,
@@ -67,6 +68,7 @@ interface TutorContextValue {
 
   // Student Profile & Backup Actions
   updateStudentProfile: (student: StudentProfile, regenerateMissionSchedule?: boolean) => void;
+  syncStudentsFromSheet: (sheetStudents: TutorSheetStudentSummary[]) => void;
   addNewStudent: (input: {
     name: string;
     school: string;
@@ -195,6 +197,87 @@ export const TutorProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     [],
   );
+
+  const syncStudentsFromSheet = useCallback((sheetStudents: TutorSheetStudentSummary[]) => {
+    if (!Array.isArray(sheetStudents) || sheetStudents.length === 0) return;
+    const nowISO = new Date().toISOString();
+
+    setStore((prev) => {
+      const sheetMap = new Map(sheetStudents.map((s) => [s.studentId, s]));
+      const nextStudents: StudentProfile[] = prev.students.map((existing) => {
+        const remote = sheetMap.get(existing.studentId);
+        if (!remote) return existing;
+        const parsedDate =
+          remote.programStartISO && remote.programStartISO.length >= 10
+            ? remote.programStartISO.slice(0, 10)
+            : existing.routineSchedule.programStartDate;
+        return {
+          ...existing,
+          name: remote.name || existing.name,
+          school: remote.school || existing.school,
+          pinCode: remote.pinCode || existing.pinCode,
+          accentColor: remote.accentColor || existing.accentColor,
+          active: remote.active,
+          routineSchedule: {
+            ...existing.routineSchedule,
+            dayOfWeek: Number.isFinite(remote.routineDayOfWeek)
+              ? remote.routineDayOfWeek
+              : existing.routineSchedule.dayOfWeek,
+            programStartDate: parsedDate,
+          },
+        };
+      });
+
+      let nextAttendance = prev.attendanceRecords;
+      let nextWeekProgress = prev.weekProgress;
+
+      // Tambahkan siswa baru yang dibuat langsung di Tab 2_Students Google Sheets
+      for (const remote of sheetStudents) {
+        if (nextStudents.some((s) => s.studentId === remote.studentId)) continue;
+        const parsedDate =
+          remote.programStartISO && remote.programStartISO.length >= 10
+            ? remote.programStartISO.slice(0, 10)
+            : nowISO.slice(0, 10);
+        const added: StudentProfile = {
+          studentId: remote.studentId,
+          name: remote.name || remote.studentId,
+          school: remote.school || 'SMP',
+          accentColor: remote.accentColor || '#7C3AED',
+          targetScore: 90,
+          pinCode: remote.pinCode || '3333',
+          routineSchedule: {
+            dayOfWeek: Number.isFinite(remote.routineDayOfWeek) ? remote.routineDayOfWeek : 2,
+            startTime: '16:00',
+            durationMinutes: 120,
+            programStartDate: parsedDate,
+          },
+          gamification: {
+            currentStreak: 0,
+            bestStreak: 0,
+            totalPoints: 0,
+            lastCompletedMissionId: null,
+          },
+          active: remote.active,
+          createdAt: nowISO,
+        };
+        nextStudents.push(added);
+        nextAttendance = [...nextAttendance, ...generate15WeekAttendanceForStudent(added, nowISO)];
+        nextWeekProgress = { ...nextWeekProgress };
+        for (const rpp of RPP_WEEK_TEMPLATES) {
+          nextWeekProgress[makeProgressKey(added.studentId, rpp.weekNumber)] =
+            createEmptyWeekProgress(added.studentId, rpp.weekNumber, nowISO);
+        }
+      }
+
+      return {
+        ...prev,
+        students: nextStudents,
+        attendanceRecords: nextAttendance,
+        weekProgress: nextWeekProgress,
+        updatedAt: nowISO,
+      };
+    });
+  }, []);
 
   const addNewStudent = useCallback(
     (input: {
@@ -487,6 +570,7 @@ export const TutorProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setActiveStudentId,
     conflicts,
     updateStudentProfile,
+    syncStudentsFromSheet,
     addNewStudent,
     exportBackupJson,
     importBackupJson,

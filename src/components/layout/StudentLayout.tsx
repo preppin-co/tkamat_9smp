@@ -3,7 +3,6 @@ import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
   Award,
   Flame,
-  Home,
   LogOut,
   RefreshCw,
   Sparkles,
@@ -36,7 +35,7 @@ export const StudentLayout: React.FC = () => {
   const { session, dashboard, loadingDashboard, refreshDashboard, logout } = useStudentAuth();
 
   if (!session) {
-    return <Navigate to="/student/login" replace />;
+    return <Navigate to="/" replace />;
   }
 
   const gamification = dashboard?.gamification ?? session.gamification;
@@ -46,7 +45,7 @@ export const StudentLayout: React.FC = () => {
 
   const handleLogout = () => {
     logout();
-    navigate('/student/login', { replace: true });
+    navigate('/', { replace: true });
   };
 
   return (
@@ -90,14 +89,6 @@ export const StudentLayout: React.FC = () => {
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingDashboard ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Sinkron</span>
               </button>
-              <Link
-                to="/"
-                title="Ke Pemilihan Portal"
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
-              >
-                <Home className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Portal</span>
-              </Link>
               <button
                 type="button"
                 onClick={handleLogout}

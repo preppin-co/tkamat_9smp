@@ -14,6 +14,7 @@ import type { StudentGamificationStats } from './student';
 
 export type GasAction =
   | 'loginStudent'
+  | 'loginTutor'
   | 'getStudentDashboard'
   | 'startOrResumeMission'
   | 'submitAnswer'
@@ -24,6 +25,8 @@ export type GasAction =
 export type GasErrorCode =
   | 'UNAUTHORIZED_API_KEY'
   | 'INVALID_PIN'
+  | 'DUPLICATE_STUDENT_PIN'
+  | 'INVALID_TUTOR_PIN'
   | 'STUDENT_NOT_FOUND'
   | 'MISSION_LOCKED_TIME'
   | 'ERR_ALREADY_ANSWERED'
@@ -49,9 +52,9 @@ export interface GasResponseEnvelope<TData> {
   serverNowISO: string;
 }
 
-// 1. loginStudent
+// 1. loginStudent (mendukung login PIN-only tanpa studentId agar akun teman tidak pernah terlihat)
 export interface LoginStudentPayload {
-  studentId: string;
+  studentId?: string;
   pinCode: string;
 }
 
@@ -62,6 +65,28 @@ export interface LoginStudentResponse {
   accentColor: string;
   sessionToken: string;
   gamification: StudentGamificationStats;
+}
+
+// 1B. loginTutor (verifikasi PIN Tutor & sinkronisasi nama siswa terbaru dari Tab 2_Students)
+export interface LoginTutorPayload {
+  tutorPin: string;
+}
+
+export interface TutorSheetStudentSummary {
+  studentId: string;
+  name: string;
+  school: string;
+  pinCode: string;
+  accentColor: string;
+  routineDayOfWeek: number;
+  programStartISO: string;
+  active: boolean;
+}
+
+export interface LoginTutorResponse {
+  authenticated: boolean;
+  sessionToken: string;
+  students: TutorSheetStudentSummary[];
 }
 
 // 2. getStudentDashboard

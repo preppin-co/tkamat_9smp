@@ -29,8 +29,8 @@ interface StudentAuthContextValue {
   loadingDashboard: boolean;
   dashboardError: string | null;
   login: (
-    studentId: string,
     pinCode: string,
+    studentId?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
   refreshDashboard: () => Promise<void>;
@@ -110,10 +110,12 @@ export const StudentAuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const login = useCallback(
     async (
-      studentId: string,
       pinCode: string,
+      studentId?: string,
     ): Promise<{ ok: boolean; error?: string }> => {
-      const res = await gasApi.loginStudent({ studentId, pinCode });
+      const res = await gasApi.loginStudent(
+        studentId ? { studentId, pinCode } : { pinCode },
+      );
       if (!res.ok || !res.data) {
         return { ok: false, error: res.error ?? 'INVALID_PIN' };
       }

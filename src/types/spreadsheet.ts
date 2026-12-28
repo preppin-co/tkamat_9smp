@@ -29,6 +29,7 @@ export interface ConfigRulesMap {
   PROCTOR_POINT_DEDUCTION: number;
   FLAG_RELOAD_AS_INTERRUPT: boolean;
   API_SECRET_KEY: string;
+  TUTOR_PIN: string;
 }
 
 export interface SheetConfigRuleRow {

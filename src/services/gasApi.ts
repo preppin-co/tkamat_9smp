@@ -14,6 +14,8 @@ import type {
   IntegrityStatus,
   LoginStudentPayload,
   LoginStudentResponse,
+  LoginTutorPayload,
+  LoginTutorResponse,
   LogProctoringEventPayload,
   LogProctoringEventResponse,
   MissionCompletionSummary,
@@ -374,14 +376,34 @@ function handleMockLogin(
   payload: LoginStudentPayload,
   nowISO: string,
 ): GasResponseEnvelope<LoginStudentResponse> {
-  const student = db['2_Students'].find(
-    (s) => s.studentId === payload.studentId && s.active,
-  );
-  if (!student) {
-    return { ok: false, error: 'STUDENT_NOT_FOUND', serverNowISO: nowISO };
-  }
-  if (String(student.pinCode).trim() !== String(payload.pinCode).trim()) {
+  const pinInput = String(payload.pinCode ?? '').trim();
+  if (!pinInput) {
     return { ok: false, error: 'INVALID_PIN', serverNowISO: nowISO };
+  }
+
+  let student = null;
+  if (payload.studentId && String(payload.studentId).trim() !== '') {
+    student =
+      db['2_Students'].find(
+        (s) => s.studentId === payload.studentId && s.active,
+      ) ?? null;
+    if (!student) {
+      return { ok: false, error: 'STUDENT_NOT_FOUND', serverNowISO: nowISO };
+    }
+    if (String(student.pinCode).trim() !== pinInput) {
+      return { ok: false, error: 'INVALID_PIN', serverNowISO: nowISO };
+    }
+  } else {
+    const matches = db['2_Students'].filter(
+      (s) => s.active && String(s.pinCode).trim() === pinInput,
+    );
+    if (matches.length === 0) {
+      return { ok: false, error: 'INVALID_PIN', serverNowISO: nowISO };
+    }
+    if (matches.length > 1) {
+      return { ok: false, error: 'DUPLICATE_STUDENT_PIN', serverNowISO: nowISO };
+    }
+    student = matches[0];
   }
 
   return {
@@ -399,6 +421,42 @@ function handleMockLogin(
         totalPoints: student.totalPoints,
         lastCompletedMissionId: student.lastCompletedMissionId || null,
       },
+    },
+  };
+}
+
+function handleMockLoginTutor(
+  db: MockSpreadsheetDatabase,
+  config: ConfigRulesMap,
+  payload: LoginTutorPayload,
+  nowISO: string,
+): GasResponseEnvelope<LoginTutorResponse> {
+  const pinInput = String(payload.tutorPin ?? '').trim();
+  const expectedPin = String(config.TUTOR_PIN || 'DEMO-TUTOR-PIN').trim();
+  if (!pinInput || pinInput !== expectedPin) {
+    return { ok: false, error: 'INVALID_TUTOR_PIN', serverNowISO: nowISO };
+  }
+
+  const students = db['2_Students']
+    .filter((s) => s.active)
+    .map((s) => ({
+      studentId: s.studentId,
+      name: s.name,
+      school: s.school,
+      pinCode: String(s.pinCode),
+      accentColor: s.accentColor,
+      routineDayOfWeek: Number(s.routineDayOfWeek) || 2,
+      programStartISO: s.programStartISO,
+      active: Boolean(s.active),
+    }));
+
+  return {
+    ok: true,
+    serverNowISO: nowISO,
+    data: {
+      authenticated: true,
+      sessionToken: `mock-tutor-${Date.now()}`,
+      students,
     },
   };
 }
@@ -1363,6 +1421,13 @@ export function executeMockGasAction<TPayload, TResponse>(
   switch (action) {
     case 'loginStudent':
       return handleMockLogin(db, payload as LoginStudentPayload, nowISO) as GasResponseEnvelope<TResponse>;
+    case 'loginTutor':
+      return handleMockLoginTutor(
+        db,
+        config,
+        payload as LoginTutorPayload,
+        nowISO,
+      ) as GasResponseEnvelope<TResponse>;
     case 'getStudentDashboard':
       return handleMockGetDashboard(
         db,
@@ -1431,6 +1496,10 @@ export const gasApi = {
 
   loginStudent(payload: LoginStudentPayload): Promise<GasResponseEnvelope<LoginStudentResponse>> {
     return dispatchGas<LoginStudentPayload, LoginStudentResponse>('loginStudent', payload);
+  },
+
+  loginTutor(payload: LoginTutorPayload): Promise<GasResponseEnvelope<LoginTutorResponse>> {
+    return dispatchGas<LoginTutorPayload, LoginTutorResponse>('loginTutor', payload);
   },
 
   getStudentDashboard(
