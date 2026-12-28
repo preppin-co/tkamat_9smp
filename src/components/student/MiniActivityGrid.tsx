@@ -125,11 +125,10 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-4 sm:px-6">
         <div>
           <h2 className="text-base font-extrabold tracking-tight text-slate-900">
-            Mini Activity Grid · 60 Misi Adaptif (15 Minggu &times; 4 Misi)
+            Mini Activity Grid 
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Jendela On-Time tepat <strong>36 jam/misi</strong> (4 &times; 36j = 144j + 24j buffer
-            les). Klik kotak mana saja untuk mulai, lanjutkan, atau review pembahasan.
+            Klik kotak mana saja untuk mulai, lanjutkan, atau review pembahasan.
           </p>
         </div>
 
@@ -212,7 +211,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-indigo-400 opacity-75" />
             <span className="relative inline-flex h-3 w-3 rounded-full bg-indigo-600" />
           </span>
-          Aktif On-Time (36j)
+          Aktif On-Time
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded bg-rose-400" />
@@ -305,7 +304,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                           isPhase1 ? 'bg-brand-navy' : 'bg-brand-amber'
                         }`}
                       >
-                        Mgg {rpp.weekNumber}
+                        Week {rpp.weekNumber}
                       </span>
                       <h3 className="text-xs font-extrabold text-slate-900 sm:text-sm">
                         {rpp.title}
