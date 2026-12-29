@@ -146,7 +146,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
               <div className="flex items-center gap-1.5 font-extrabold text-slate-800">
                 <CalendarClock className="h-4 w-4 text-indigo-600" />
-                Jendela Misi 36 Jam (Siklus 168 Jam Mingguan)
+                Jendela Misi 24 Jam
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5">
