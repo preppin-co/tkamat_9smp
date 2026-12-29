@@ -67,7 +67,7 @@ function getTileVisualStyle(
       return {
         containerClass:
           'border-indigo-400 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-400/60 hover:bg-indigo-100/70',
-        badgeText: 'Aktif 36j',
+        badgeText: 'Aktif 24 Jam',
         compactBgClass: 'bg-indigo-500 border-indigo-600 text-white ring-2 ring-indigo-300',
       };
     case 'OPEN_LATE':
@@ -403,7 +403,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                             {liveStatus === 'OPEN_ON_TIME' && (
                               <>
                                 <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-700">
-                                  Aktif · Sisa 36j
+                                  Aktif · Sisa 24 Jam
                                 </p>
                                 <p className="mt-0.5 font-mono text-xs font-extrabold text-indigo-950">
                                   {formatCountdownHMS(deadlineMs - nowMs, 'COLON')}

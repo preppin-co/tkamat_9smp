@@ -141,7 +141,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
         <div className="space-y-4 p-6">
           <p className="text-xs leading-relaxed text-slate-600">{role.desc}</p>
 
-          {/* Jendela 36 Jam (hanya tampil jika jadwal sudah diatur tutor) */}
+          {/* Jendela 24 Jam (hanya tampil jika jadwal sudah diatur tutor) */}
           {hasValidSchedule && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
               <div className="flex items-center gap-1.5 font-extrabold text-slate-800">
@@ -157,7 +157,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5">
                   <p className="text-[10px] font-bold uppercase text-slate-400">
-                    Batas On-Time (+36 Jam)
+                    Batas On-Time (+24 Jam)
                   </p>
                   <p className="mt-0.5 font-bold text-slate-800">
                     {formatIndonesianDate(tile.deadlineAtISO, 'EEE, d MMM · HH:mm')} WIB
@@ -279,7 +279,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
             <div className="flex items-start gap-2.5 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
               <Flame className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
               <p>
-                <strong>Bonus On-Time Aktif:</strong> Selesaikan sebelum batas 36 jam untuk
+                <strong>Bonus On-Time Aktif:</strong> Selesaikan sebelum batas 24 jam untuk
                 mendapatkan <strong>+100 Poin Dasar</strong>, +20 poin/benar, bonus 5/5 (+50), dan{' '}
                 <strong>Streak Api +1</strong>!
               </p>
@@ -290,7 +290,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
             <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
               <p>
-                <strong>Melewati Batas 36 Jam (Terlambat):</strong> Misi tetap terbuka agar kamu
+                <strong>Melewati Batas 24 Jam (Terlambat):</strong> Misi tetap terbuka agar kamu
                 tidak tertinggal materi &amp; pembahasan LaTeX. Segera kerjakan sekarang!
               </p>
             </div>

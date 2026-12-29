@@ -147,7 +147,7 @@ export const StudentDashboardPage: React.FC = () => {
                   {spotlight.liveStatus === 'IN_PROGRESS'
                     ? 'Lanjutkan Misi (Autosaved)'
                     : spotlight.liveStatus === 'OPEN_ON_TIME'
-                      ? 'Misi Aktif Sekarang (On-Time 36 Jam)'
+                      ? 'Misi Aktif Sekarang (On-Time 24 Jam)'
                       : spotlight.liveStatus === 'OPEN_LATE'
                         ? 'Misi Terlambat — Segera Tuntaskan!'
                         : spotlight.liveStatus === 'PREPARING'

@@ -546,7 +546,7 @@ export const ParentReportDocument: React.FC<ParentReportDocumentProps> = ({ repo
               </h3>
               <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-800">
                 {options.customParentRecommendation.trim() ||
-                  `${student.name} menunjukkan komitmen belajar yang baik dalam program pendalaman TKA Matematika SMP. Mohon dukungan orang tua untuk menjaga konsistensi pengerjaan 4 misi mandiri (jendela 36 jam) dan istirahat cukup sebelum sesi tatap muka.`}
+                  `${student.name} menunjukkan komitmen belajar yang baik dalam program pendalaman TKA Matematika SMP. Mohon dukungan orang tua untuk menjaga konsistensi pengerjaan 4 misi mandiri (jendela 24 jam) dan istirahat cukup sebelum sesi tatap muka.`}
               </p>
             </div>
           </div>
