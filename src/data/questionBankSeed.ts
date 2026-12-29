@@ -16,9 +16,10 @@ export const QUESTION_BANK_STATS = {
   total: QUESTION_BANK_SEED.length,
   week1Count: QUESTION_BANK_SEED.filter((q) => q.weekNumber === 1).length,
   week2Count: QUESTION_BANK_SEED.filter((q) => q.weekNumber === 2).length,
+  week3Count: QUESTION_BANK_SEED.filter((q) => q.weekNumber === 3).length,
   byLevel: {
     L1: QUESTION_BANK_SEED.filter((q) => q.level === 'L1').length,
     L2: QUESTION_BANK_SEED.filter((q) => q.level === 'L2').length,
     L3: QUESTION_BANK_SEED.filter((q) => q.level === 'L3').length,
   },
-};
+} as const;

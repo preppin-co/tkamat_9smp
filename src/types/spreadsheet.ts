@@ -30,6 +30,12 @@ export interface ConfigRulesMap {
   FLAG_RELOAD_AS_INTERRUPT: boolean;
   API_SECRET_KEY: string;
   TUTOR_PIN: string;
+  DAILY_MODE_START_WEEK: number;
+  W1_W2_MISSIONS_PER_WEEK: number;
+  W1_W2_MISSION_DURATION_HOURS: number;
+  W3_PLUS_MISSIONS_PER_WEEK: number;
+  W3_PLUS_MISSION_DURATION_HOURS: number;
+  STREAK_WEEKLY_BONUS_POINTS: number;
 }
 
 export interface SheetConfigRuleRow {
@@ -148,7 +154,9 @@ export interface SheetWeeklyReviewSummaryRow {
   summaryId: string;
   studentId: string;
   weekNumber: number;
-  missionsCompleted: number; // 0..4
+  missionsCompleted: number; // 0..4 (W1-2) atau 0..6/7 (W3-15)
+  missionsExpected: number; // 4 (W1-2) atau 6/7 (W3-15)
+  totalQuestionsExpected: number; // 20, 30, atau 35
   onTimeCount: number;
   lateCount: number;
   totalCorrectOf20: number;

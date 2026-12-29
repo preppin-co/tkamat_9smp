@@ -32,6 +32,7 @@ import {
   type WeeklyAdaptiveMastery,
 } from '@/types';
 import type { ExtendedMergedParentReportData } from '@/utils/reportAggregator';
+import { getMissionsPerWeek, isDailyModeWeek } from '@/utils/scheduleGenerator';
 import {
   ATTENDANCE_STATUS_META,
   formatIndonesianDate,
@@ -546,7 +547,7 @@ export const ParentReportDocument: React.FC<ParentReportDocumentProps> = ({ repo
               </h3>
               <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-800">
                 {options.customParentRecommendation.trim() ||
-                  `${student.name} menunjukkan komitmen belajar yang baik dalam program pendalaman TKA Matematika SMP. Mohon dukungan orang tua untuk menjaga konsistensi pengerjaan 4 misi mandiri (jendela 24 jam) dan istirahat cukup sebelum sesi tatap muka.`}
+                  `${student.name} menunjukkan komitmen belajar yang baik dalam program pendalaman TKA Matematika SMP. Mohon dukungan orang tua untuk menjaga konsistensi pengerjaan misi mandiri Web Master secara tepat waktu serta istirahat cukup sebelum sesi tatap muka.`}
               </p>
             </div>
           </div>
@@ -861,75 +862,118 @@ export const ParentReportDocument: React.FC<ParentReportDocumentProps> = ({ repo
                         )}
                     </div>
 
-                    {/* Box 2: Capaian 4 Misi Web Master Siswa */}
-                    {showWebMaster && (
-                      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="text-[11px] font-extrabold uppercase text-indigo-950">
-                            Misi Mandiri Web Master (4 Misi)
-                          </span>
-                          {wkMasteryChip ? (
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${wkMasteryChip.cls}`}
-                            >
-                              {wkMasteryChip.short}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              Belum selesai
-                            </span>
-                          )}
-                        </div>
+                    {/* Box 2: Capaian Misi Mandiri Web Master (Dinamis: 6 Misi W1–2; 7 Hari W3–15) */}
+                    {showWebMaster &&
+                      (() => {
+                        const missionsExpected =
+                          wkSummary?.missionsExpected ??
+                          (wkMissions.length > 0
+                            ? wkMissions.length
+                            : getMissionsPerWeek(block.weekNumber));
+                        const totalQuestionsExpected =
+                          wkSummary?.totalQuestionsExpected ?? missionsExpected * 5;
+                        const isDailyWeek = isDailyModeWeek(block.weekNumber);
+                        const missionNumbers = Array.from(
+                          { length: missionsExpected },
+                          (_, idx) => idx + 1,
+                        );
+                        const missionGridCols =
+                          missionsExpected >= 7
+                            ? 'grid-cols-7'
+                            : missionsExpected === 6
+                              ? 'grid-cols-6'
+                              : missionsExpected === 5
+                                ? 'grid-cols-5'
+                                : 'grid-cols-4';
+                        const completedInWeek =
+                          wkSummary?.missionsCompleted ??
+                          wkMissions.filter(
+                            (m) =>
+                              m.status === 'COMPLETED_ON_TIME' || m.status === 'COMPLETED_LATE',
+                          ).length;
 
-                        {/* 4 Mini Mission Colored Boxes (M1..M4) */}
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {[1, 2, 3, 4].map((mNum) => {
-                            const tile = wkMissions.find((t) => t.missionNumber === mNum);
-                            const st = tile
-                              ? getMiniMissionBoxStyle(tile)
-                              : {
-                                  cls: 'bg-slate-100 text-slate-400 border-slate-200',
-                                  sub: '—',
-                                };
-                            return (
-                              <div
-                                key={`m-${block.weekNumber}-${mNum}`}
-                                className={`rounded-lg border px-1.5 py-1.5 text-center ${st.cls}`}
-                              >
-                                <span className="block font-mono text-[10px] font-extrabold">
-                                  M{mNum}
+                        return (
+                          <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] font-extrabold uppercase text-indigo-950">
+                                  Misi Mandiri ({completedInWeek}/{missionsExpected}{' '}
+                                  {isDailyWeek ? 'Hari' : 'Misi'})
                                 </span>
-                                <span className="block text-[9px] font-bold">{st.sub}</span>
+                                <span className="rounded border border-indigo-200/80 bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-indigo-700">
+                                  {isDailyWeek
+                                    ? `Harian ${missionsExpected} Hari • 24j • ${totalQuestionsExpected} soal`
+                                    : `${missionsExpected} Misi • ${totalQuestionsExpected} soal`}
+                                </span>
                               </div>
-                            );
-                          })}
-                        </div>
+                              {wkMasteryChip ? (
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${wkMasteryChip.cls}`}
+                                >
+                                  {wkMasteryChip.short}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-semibold text-slate-400">
+                                  Belum selesai
+                                </span>
+                              )}
+                            </div>
 
-                        {/* Kecepatan & Integritas Proctoring Mingguan */}
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-semibold text-slate-700 pt-0.5">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3 w-3 text-indigo-600" />
-                            Avg: <strong>{wkSummary?.avgSecondsPerQuestion ?? 0}d/soal</strong>
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Award className="h-3 w-3 text-emerald-600" />
-                            Benar: <strong>{wkSummary?.totalCorrectOf20 ?? 0}/20</strong>
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            {(wkSummary?.totalViolations ?? 0) >= 3 ? (
-                              <AlertTriangle className="h-3 w-3 text-rose-600" />
-                            ) : (
-                              <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                            )}
-                            Proctoring:{' '}
-                            <strong>{wkSummary?.totalViolations ?? 0} pelang.</strong>
-                            {(wkSummary?.sessionInterruptCount ?? 0) > 0
-                              ? ` · ${wkSummary!.sessionInterruptCount} interrupt`
-                              : ''}
-                          </span>
-                        </div>
-                      </div>
-                    )}
+                            {/* Dynamic Mini Mission Colored Boxes (M1..M6 untuk W1–2; H1..H7 untuk W3–15) */}
+                            <div className={`grid gap-1 ${missionGridCols}`}>
+                              {missionNumbers.map((mNum) => {
+                                const tile = wkMissions.find((t) => t.missionNumber === mNum);
+                                const st = tile
+                                  ? getMiniMissionBoxStyle(tile)
+                                  : {
+                                      cls: 'bg-slate-100 text-slate-400 border-slate-200',
+                                      sub: '—',
+                                    };
+                                return (
+                                  <div
+                                    key={`m-${block.weekNumber}-${mNum}`}
+                                    className={`rounded-lg border px-1 py-1.5 text-center ${st.cls}`}
+                                  >
+                                    <span className="block font-mono text-[10px] font-extrabold leading-tight">
+                                      {isDailyWeek ? `H${mNum}` : `M${mNum}`}
+                                    </span>
+                                    <span className="block truncate text-[8.5px] font-bold leading-tight mt-0.5">
+                                      {st.sub}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Kecepatan & Integritas Proctoring Mingguan */}
+                            <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 text-[10px] font-semibold text-slate-700">
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="h-3 w-3 text-indigo-600" />
+                                Avg: <strong>{wkSummary?.avgSecondsPerQuestion ?? 0}d/soal</strong>
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Award className="h-3 w-3 text-emerald-600" />
+                                Benar:{' '}
+                                <strong>
+                                  {wkSummary?.totalCorrectOf20 ?? 0}/{totalQuestionsExpected}
+                                </strong>
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                {(wkSummary?.totalViolations ?? 0) >= 3 ? (
+                                  <AlertTriangle className="h-3 w-3 text-rose-600" />
+                                ) : (
+                                  <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                                )}
+                                Proctoring:{' '}
+                                <strong>{wkSummary?.totalViolations ?? 0} pelang.</strong>
+                                {(wkSummary?.sessionInterruptCount ?? 0) > 0
+                                  ? ` · ${wkSummary!.sessionInterruptCount} interrupt`
+                                  : ''}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
                   </div>
 
                   {/* Rincian Ceklis Materi RPP */}

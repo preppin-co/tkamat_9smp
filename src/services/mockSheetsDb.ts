@@ -9,10 +9,13 @@ import type {
   SheetStudentRow,
 } from '@/types';
 import { parseQuestionBankCsv } from '@/utils/csvQuestionParser';
-import { generate60MissionScheduleForStudent } from '@/utils/scheduleGenerator';
+import {
+  generateHybridMissionScheduleForStudent,
+  mergePreservedSchedulesWithGenerated,
+} from '@/utils/scheduleGenerator';
 
 export const MOCK_SHEETS_STORAGE_KEY = 'tka_mock_sheets_v1';
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 3;
 
 /** Fallback in-memory agar unit test di lingkungan Node (tanpa window.localStorage) berjalan mulus */
 const memoryStorage = new Map<string, string>();
@@ -42,7 +45,13 @@ export function createSeededMockDatabase(now: Date = new Date()): MockSpreadshee
   const configMap = parseConfigRulesRows(DEFAULT_CONFIG_RULE_ROWS);
 
   const scheduleRows = studentRows.flatMap((stu) =>
-    generate60MissionScheduleForStudent(stu, configMap.MISSION_DURATION_HOURS, 120),
+    generateHybridMissionScheduleForStudent(stu, configMap.W1_W2_MISSION_DURATION_HOURS, 120, {
+      dailyModeStartWeek: configMap.DAILY_MODE_START_WEEK,
+      w1W2MissionsPerWeek: configMap.W1_W2_MISSIONS_PER_WEEK,
+      w1W2MissionDurationHours: configMap.W1_W2_MISSION_DURATION_HOURS,
+      w3PlusMissionsPerWeek: configMap.W3_PLUS_MISSIONS_PER_WEEK,
+      w3PlusMissionDurationHours: configMap.W3_PLUS_MISSION_DURATION_HOURS,
+    }),
   );
 
   return {
@@ -131,9 +140,38 @@ export function upsertStudentInMockDb(row: SheetStudentRow, regenerateSchedule: 
 
   if (regenerateSchedule) {
     const config = parseConfigRulesRows(db['1_Config_Rules']);
+    const existingForStudent = db['3_Mission_Schedule'].filter(
+      (s) => s.studentId === row.studentId,
+    );
+    const attemptedCodes = new Set(
+      db['5_Mission_Attempts']
+        .filter((a) => a.studentId === row.studentId)
+        .map((a) => a.missionCode),
+    );
+    const generated = generateHybridMissionScheduleForStudent(
+      row,
+      config.W1_W2_MISSION_DURATION_HOURS,
+      120,
+      {
+        dailyModeStartWeek: config.DAILY_MODE_START_WEEK,
+        w1W2MissionsPerWeek: config.W1_W2_MISSIONS_PER_WEEK,
+        w1W2MissionDurationHours: config.W1_W2_MISSION_DURATION_HOURS,
+        w3PlusMissionsPerWeek: config.W3_PLUS_MISSIONS_PER_WEEK,
+        w3PlusMissionDurationHours: config.W3_PLUS_MISSION_DURATION_HOURS,
+      },
+    );
+    const mergedForStudent = mergePreservedSchedulesWithGenerated(
+      existingForStudent,
+      generated,
+      attemptedCodes,
+      config.W1_W2_MISSION_DURATION_HOURS,
+      config.W3_PLUS_MISSION_DURATION_HOURS,
+      config.DAILY_MODE_START_WEEK,
+    );
+
     db['3_Mission_Schedule'] = [
       ...db['3_Mission_Schedule'].filter((s) => s.studentId !== row.studentId),
-      ...generate60MissionScheduleForStudent(row, config.MISSION_DURATION_HOURS, 120),
+      ...mergedForStudent,
     ];
   }
 

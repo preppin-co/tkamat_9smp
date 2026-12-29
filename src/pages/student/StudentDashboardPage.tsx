@@ -18,10 +18,12 @@ import { useStudentAuth } from '@/context/StudentAuthContext';
 import {
   computeLiveMissionStatus,
   formatCountdownHMS,
-  MISSION_PEDAGOGICAL_ROLES,
+  getMissionPedagogicalRole,
+  getMissionWindowHours,
   useServerNowMs,
 } from '@/hooks/useCountdownTimer';
-import type { MissionTileSummary } from '@/types';
+import type { MissionNumber, MissionTileSummary } from '@/types';
+import { formatMissionDisplayLabel, isDailyModeWeek } from '@/utils/scheduleGenerator';
 
 export const StudentDashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -39,6 +41,15 @@ export const StudentDashboardPage: React.FC = () => {
 
   const missionGrid = dashboard?.missionGrid ?? [];
   const weeklySummaries = dashboard?.weeklySummaries ?? [];
+  const dailyModeStartWeek = dashboard?.configSnapshot.dailyModeStartWeek ?? 3;
+  const w1W2MissionsPerWeek = dashboard?.configSnapshot.w1W2MissionsPerWeek ?? 6;
+  const w3PlusMissionsPerWeek = dashboard?.configSnapshot.w3PlusMissionsPerWeek ?? 7;
+  const legacyDurationHours =
+    dashboard?.configSnapshot.w1W2MissionDurationHours ??
+    dashboard?.configSnapshot.missionDurationHours ??
+    24;
+  const w3PlusDurationHours = dashboard?.configSnapshot.w3PlusMissionDurationHours ?? 24;
+  const questionsPerMission = dashboard?.configSnapshot.questionsPerMission ?? 5;
 
   // Pilih 1 misi prioritas tertinggi untuk Spotlight Card di atas dashboard
   const spotlight = useMemo(() => {
@@ -86,12 +97,12 @@ export const StudentDashboardPage: React.FC = () => {
     return { completed, onTimeCompleted, inProgress, openActionable, onTimeRate };
   }, [missionGrid, nowMs]);
 
-  const handleStartOrResume = (weekNumber: number, missionNumber: 1 | 2 | 3 | 4) => {
+  const handleStartOrResume = (weekNumber: number, missionNumber: MissionNumber) => {
     setSelectedTile(null);
     navigate(`/student/mission/${weekNumber}/${missionNumber}`);
   };
 
-  const handleOpenReview = (weekNumber: number, missionNumber: 1 | 2 | 3 | 4) => {
+  const handleOpenReview = (weekNumber: number, missionNumber: MissionNumber) => {
     setSelectedTile(null);
     navigate(`/student/review/${weekNumber}/${missionNumber}`);
   };
@@ -100,7 +111,7 @@ export const StudentDashboardPage: React.FC = () => {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-slate-500">
         <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-        <p className="text-sm font-semibold">Memuat 60 Misi Adaptif &amp; Statistikmu...</p>
+        <p className="text-sm font-semibold">Memuat Jadwal Misi Adaptif &amp; Statistikmu...</p>
       </div>
     );
   }
@@ -124,10 +135,35 @@ export const StudentDashboardPage: React.FC = () => {
     );
   }
 
+  const spotlightRole = spotlight
+    ? getMissionPedagogicalRole(
+        spotlight.tile.weekNumber,
+        spotlight.tile.missionNumber,
+        dailyModeStartWeek,
+      )
+    : null;
+  const spotlightLabel = spotlight
+    ? formatMissionDisplayLabel(
+        spotlight.tile.weekNumber,
+        spotlight.tile.missionNumber,
+        dailyModeStartWeek,
+      )
+    : '';
+  const spotlightWindowHours = spotlight
+    ? getMissionWindowHours(
+        spotlight.tile.openAtISO,
+        spotlight.tile.deadlineAtISO,
+        isDailyModeWeek(spotlight.tile.weekNumber, dailyModeStartWeek)
+          ? w3PlusDurationHours
+          : legacyDurationHours,
+      )
+    : w3PlusDurationHours;
+  const totalMissionCount = missionGrid.length > 0 ? missionGrid.length : 103;
+
   return (
     <div className="space-y-6">
       {/* SECTION 1: Priority Mission Hero Spotlight */}
-      {spotlight && (
+      {spotlight && spotlightRole && (
         <section
           className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
           style={{
@@ -147,7 +183,7 @@ export const StudentDashboardPage: React.FC = () => {
                   {spotlight.liveStatus === 'IN_PROGRESS'
                     ? 'Lanjutkan Misi (Autosaved)'
                     : spotlight.liveStatus === 'OPEN_ON_TIME'
-                      ? 'Misi Aktif Sekarang (On-Time 24 Jam)'
+                      ? `Misi Aktif Sekarang (On-Time ${spotlightWindowHours} Jam)`
                       : spotlight.liveStatus === 'OPEN_LATE'
                         ? 'Misi Terlambat — Segera Tuntaskan!'
                         : spotlight.liveStatus === 'PREPARING'
@@ -162,17 +198,16 @@ export const StudentDashboardPage: React.FC = () => {
               </div>
 
               <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
-                Minggu {spotlight.tile.weekNumber} · Misi {spotlight.tile.missionNumber}:{' '}
+                Week {spotlight.tile.weekNumber} · {spotlightLabel}:{' '}
                 {spotlight.tile.topicTitle}
               </h1>
               <p className="max-w-xl text-xs leading-relaxed text-white/85 sm:text-sm">
-                <strong>{MISSION_PEDAGOGICAL_ROLES[spotlight.tile.missionNumber].name}:</strong>{' '}
-                {MISSION_PEDAGOGICAL_ROLES[spotlight.tile.missionNumber].desc}
+                <strong>{spotlightRole.name}:</strong> {spotlightRole.desc}
               </p>
             </div>
 
             {/* Right CTA & Live Countdown */}
-            <div className="flex flex-col items-stretch gap-3 sm:items-end shrink-0">
+            <div className="flex shrink-0 flex-col items-stretch gap-3 sm:items-end">
               {spotlight.liveStatus === 'OPEN_ON_TIME' && (
                 <div className="rounded-2xl bg-black/20 px-4 py-2.5 text-center backdrop-blur-xs">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-white/75">
@@ -256,7 +291,7 @@ export const StudentDashboardPage: React.FC = () => {
           </p>
           <p className="mt-1 text-xl font-extrabold text-slate-900">
             {progressStats.completed}
-            <span className="text-xs font-semibold text-slate-400"> / 60</span>
+            <span className="text-xs font-semibold text-slate-400"> / {totalMissionCount}</span>
           </p>
         </div>
 
@@ -293,23 +328,39 @@ export const StudentDashboardPage: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 3: Mini Activity Grid (60 Misi: 15 Minggu x 4 Misi) */}
+      {/* SECTION 3: Mini Activity Grid Dinamis (W1–2: 6 Misi; W3–15: Harian 7 Hari) */}
       <MiniActivityGrid
         missionGrid={missionGrid}
         nowMs={nowMs}
         onSelectTile={(tile) => setSelectedTile(tile)}
+        dailyModeStartWeek={dailyModeStartWeek}
+        w1W2MissionsPerWeek={w1W2MissionsPerWeek}
+        w3PlusMissionsPerWeek={w3PlusMissionsPerWeek}
+        legacyDurationHours={legacyDurationHours}
+        w3PlusDurationHours={w3PlusDurationHours}
+        questionsPerMission={questionsPerMission}
       />
 
       {/* SECTION 4: Panel Review Level Mingguan (L1–L3) */}
-      <WeeklyMasteryPanel weeklySummaries={weeklySummaries} missionGrid={missionGrid} />
+      <WeeklyMasteryPanel
+        weeklySummaries={weeklySummaries}
+        missionGrid={missionGrid}
+        dailyModeStartWeek={dailyModeStartWeek}
+        w1W2MissionsPerWeek={w1W2MissionsPerWeek}
+        w3PlusMissionsPerWeek={w3PlusMissionsPerWeek}
+        questionsPerMission={questionsPerMission}
+      />
 
-      {/* Detail Modal saat mengklik salah satu dari 60 kotak misi */}
+      {/* Detail Modal saat mengklik kotak misi */}
       <MissionDetailModal
         tile={selectedTile}
         nowMs={nowMs}
         onClose={() => setSelectedTile(null)}
         onStartOrResume={handleStartOrResume}
         onOpenReview={handleOpenReview}
+        dailyModeStartWeek={dailyModeStartWeek}
+        legacyDurationHours={legacyDurationHours}
+        w3PlusDurationHours={w3PlusDurationHours}
       />
     </div>
   );

@@ -12,7 +12,7 @@ export const StudentMissionReviewPage: React.FC = () => {
 
   const weekNumber = Math.max(1, Math.min(15, Number(wkParam) || 1));
   const missionNumber = (
-    [1, 2, 3, 4].includes(Number(mParam)) ? Number(mParam) : 1
+    [1, 2, 3, 4, 5, 6, 7].includes(Number(mParam)) ? Number(mParam) : 1
   ) as MissionNumber;
 
   const [loading, setLoading] = useState(true);

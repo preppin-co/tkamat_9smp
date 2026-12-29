@@ -371,7 +371,8 @@ export const TutorDashboardPage: React.FC = () => {
                     </p>
                     {webSync && (
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        Web Master: {webSync.totalMissionsCompleted}/60 misi ·{' '}
+                        Web Master: {webSync.totalMissionsCompleted}/
+                        {webSync.totalMissionsSelected || 103} misi ·{' '}
                         {webSync.gamification.totalPoints} poin
                       </p>
                     )}

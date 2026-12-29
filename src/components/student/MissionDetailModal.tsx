@@ -18,22 +18,28 @@ import {
 import {
   computeLiveMissionStatus,
   formatCountdownHMS,
-  MISSION_PEDAGOGICAL_ROLES,
+  getMissionPedagogicalRole,
+  getMissionWindowHours,
 } from '@/hooks/useCountdownTimer';
 import {
   ADAPTIVE_LEVEL_LABELS,
   ELEMENT_LABELS,
   type IntegrityStatus,
+  type MissionNumber,
   type MissionTileSummary,
 } from '@/types';
+import { formatMissionDisplayLabel, isDailyModeWeek } from '@/utils/scheduleGenerator';
 import { formatIndonesianDate } from '@/utils/timeFormat';
 
 interface MissionDetailModalProps {
   tile: MissionTileSummary | null;
   nowMs: number;
   onClose: () => void;
-  onStartOrResume: (weekNumber: number, missionNumber: 1 | 2 | 3 | 4) => void;
-  onOpenReview: (weekNumber: number, missionNumber: 1 | 2 | 3 | 4) => void;
+  onStartOrResume: (weekNumber: number, missionNumber: MissionNumber) => void;
+  onOpenReview: (weekNumber: number, missionNumber: MissionNumber) => void;
+  dailyModeStartWeek?: number;
+  legacyDurationHours?: number;
+  w3PlusDurationHours?: number;
 }
 
 const INTEGRITY_META: Record<IntegrityStatus, { label: string; cls: string }> = {
@@ -57,6 +63,9 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
   onClose,
   onStartOrResume,
   onOpenReview,
+  dailyModeStartWeek = 3,
+  legacyDurationHours = 24,
+  w3PlusDurationHours = 24,
 }) => {
   if (!tile) return null;
 
@@ -64,7 +73,22 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
   const openMs = tile.openAtISO ? new Date(tile.openAtISO).getTime() : NaN;
   const deadlineMs = tile.deadlineAtISO ? new Date(tile.deadlineAtISO).getTime() : NaN;
   const hasValidSchedule = Number.isFinite(openMs) && Number.isFinite(deadlineMs);
-  const role = MISSION_PEDAGOGICAL_ROLES[tile.missionNumber];
+  const isDaily = isDailyModeWeek(tile.weekNumber, dailyModeStartWeek);
+  const windowHours = getMissionWindowHours(
+    tile.openAtISO,
+    tile.deadlineAtISO,
+    isDaily ? w3PlusDurationHours : legacyDurationHours,
+  );
+  const displayLabel = formatMissionDisplayLabel(
+    tile.weekNumber,
+    tile.missionNumber,
+    dailyModeStartWeek,
+  );
+  const role = getMissionPedagogicalRole(
+    tile.weekNumber,
+    tile.missionNumber,
+    dailyModeStartWeek,
+  );
 
   const isCompleted =
     liveStatus === 'COMPLETED_ON_TIME' || liveStatus === 'COMPLETED_LATE';
@@ -122,7 +146,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
                 </span>
               </div>
               <h2 className="mt-2.5 text-lg font-extrabold leading-snug">
-                Minggu {tile.weekNumber} · Misi {tile.missionNumber} — {role.name}
+                Week {tile.weekNumber} · {displayLabel} — {role.name}
               </h2>
               <p className="mt-0.5 text-xs text-white/90">{tile.topicTitle}</p>
             </div>
@@ -141,12 +165,12 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
         <div className="space-y-4 p-6">
           <p className="text-xs leading-relaxed text-slate-600">{role.desc}</p>
 
-          {/* Jendela 24 Jam (hanya tampil jika jadwal sudah diatur tutor) */}
+          {/* Jendela Misi Dinamis (36 Jam W1-2 / 24 Jam W3+, atau sesuai override tutor) */}
           {hasValidSchedule && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
               <div className="flex items-center gap-1.5 font-extrabold text-slate-800">
                 <CalendarClock className="h-4 w-4 text-indigo-600" />
-                Jendela Misi 24 Jam
+                Jendela {isDaily ? 'PR Harian' : 'Misi'} {windowHours} Jam
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5">
@@ -157,7 +181,7 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5">
                   <p className="text-[10px] font-bold uppercase text-slate-400">
-                    Batas On-Time (+24 Jam)
+                    Batas On-Time (+{windowHours} Jam)
                   </p>
                   <p className="mt-0.5 font-bold text-slate-800">
                     {formatIndonesianDate(tile.deadlineAtISO, 'EEE, d MMM · HH:mm')} WIB
@@ -279,9 +303,9 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
             <div className="flex items-start gap-2.5 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
               <Flame className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
               <p>
-                <strong>Bonus On-Time Aktif:</strong> Selesaikan sebelum batas 24 jam untuk
-                mendapatkan <strong>+100 Poin Dasar</strong>, +20 poin/benar, bonus 5/5 (+50), dan{' '}
-                <strong>Streak Api +1</strong>!
+                <strong>Bonus On-Time Aktif:</strong> Selesaikan sebelum batas {windowHours} jam
+                untuk mendapatkan <strong>+100 Poin Dasar</strong>, +20 poin/benar, bonus 5/5
+                (+50), dan <strong>Streak Api +1</strong>!
               </p>
             </div>
           )}
@@ -290,8 +314,8 @@ export const MissionDetailModal: React.FC<MissionDetailModalProps> = ({
             <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
               <p>
-                <strong>Melewati Batas 24 Jam (Terlambat):</strong> Misi tetap terbuka agar kamu
-                tidak tertinggal materi &amp; pembahasan LaTeX. Segera kerjakan sekarang!
+                <strong>Melewati Batas {windowHours} Jam (Terlambat):</strong> Misi tetap terbuka
+                agar kamu tidak tertinggal materi &amp; pembahasan LaTeX. Segera kerjakan sekarang!
               </p>
             </div>
           )}

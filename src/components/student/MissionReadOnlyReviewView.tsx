@@ -19,7 +19,9 @@ import type {
   AnsweredQuestionReviewItem,
   IntegrityStatus,
   MissionCompletionSummary,
+  MissionNumber,
 } from '@/types';
+import { formatMissionDisplayLabel } from '@/utils/scheduleGenerator';
 
 interface MissionReadOnlyReviewViewProps {
   missionCode: string;
@@ -28,6 +30,7 @@ interface MissionReadOnlyReviewViewProps {
   topicTitle: string;
   summary?: MissionCompletionSummary;
   items: AnsweredQuestionReviewItem[];
+  dailyModeStartWeek?: number;
 }
 
 const INTEGRITY_BADGE: Record<IntegrityStatus, { label: string; cls: string }> = {
@@ -52,10 +55,16 @@ export const MissionReadOnlyReviewView: React.FC<MissionReadOnlyReviewViewProps>
   topicTitle,
   summary,
   items,
+  dailyModeStartWeek = 3,
 }) => {
   const integrity = summary
     ? INTEGRITY_BADGE[summary.integrityStatus]
     : INTEGRITY_BADGE['100_FOKUS'];
+  const missionDisplayLabel = formatMissionDisplayLabel(
+    weekNumber,
+    Math.min(7, Math.max(1, missionNumber)) as MissionNumber,
+    dailyModeStartWeek,
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -97,7 +106,7 @@ export const MissionReadOnlyReviewView: React.FC<MissionReadOnlyReviewViewProps>
             )}
           </div>
           <h1 className="mt-2 text-xl font-extrabold tracking-tight">
-            Review Pembahasan — Minggu {weekNumber} · Misi {missionNumber}
+            Review Pembahasan — Week {weekNumber} · {missionDisplayLabel}
           </h1>
           <p className="mt-0.5 text-xs text-slate-200">{topicTitle}</p>
         </div>

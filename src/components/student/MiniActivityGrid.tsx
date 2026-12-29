@@ -15,14 +15,26 @@ import { RPP_WEEK_TEMPLATES } from '@/data/rppSeed';
 import {
   computeLiveMissionStatus,
   formatCountdownHMS,
+  getMissionWindowHours,
 } from '@/hooks/useCountdownTimer';
 import type { MissionTileSummary, MissionWindowStatus } from '@/types';
+import {
+  formatMissionDisplayLabel,
+  getMissionsPerWeek,
+  isDailyModeWeek,
+} from '@/utils/scheduleGenerator';
 import { formatIndonesianDate } from '@/utils/timeFormat';
 
 interface MiniActivityGridProps {
   missionGrid: MissionTileSummary[];
   nowMs: number;
   onSelectTile: (tile: MissionTileSummary) => void;
+  dailyModeStartWeek?: number;
+  w1W2MissionsPerWeek?: number;
+  w3PlusMissionsPerWeek?: number;
+  legacyDurationHours?: number;
+  w3PlusDurationHours?: number;
+  questionsPerMission?: number;
 }
 
 type WeekFilter = 'ALL' | 'FASE_1' | 'FASE_2' | 'ACTIONABLE';
@@ -67,7 +79,7 @@ function getTileVisualStyle(
       return {
         containerClass:
           'border-indigo-400 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-400/60 hover:bg-indigo-100/70',
-        badgeText: 'Aktif 24 Jam',
+        badgeText: 'Aktif On-Time',
         compactBgClass: 'bg-indigo-500 border-indigo-600 text-white ring-2 ring-indigo-300',
       };
     case 'OPEN_LATE':
@@ -105,6 +117,12 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
   missionGrid,
   nowMs,
   onSelectTile,
+  dailyModeStartWeek = 3,
+  w1W2MissionsPerWeek = 6,
+  w3PlusMissionsPerWeek = 7,
+  legacyDurationHours = 24,
+  w3PlusDurationHours = 24,
+  questionsPerMission = 5,
 }) => {
   const [filter, setFilter] = useState<WeekFilter>('ALL');
   const [layoutMode, setLayoutMode] = useState<GridLayoutMode>('DETAILED');
@@ -274,12 +292,18 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                   {tiles.map((tile) => {
                     const liveStatus = computeLiveMissionStatus(tile, nowMs);
                     const style = getTileVisualStyle(liveStatus, tile.scorePercent);
+                    const shortLabel = formatMissionDisplayLabel(
+                      tile.weekNumber,
+                      tile.missionNumber,
+                      dailyModeStartWeek,
+                      'SHORT',
+                    );
                     return (
                       <button
                         key={tile.missionCode}
                         type="button"
                         onClick={() => onSelectTile(tile)}
-                        title={`${tile.missionCode} — ${tile.topicTitle} (${style.badgeText})`}
+                        title={`${tile.missionCode} (${shortLabel}) — ${tile.topicTitle} (${style.badgeText})`}
                         className={`relative flex h-11 w-full flex-col items-center justify-center rounded-xl border text-[10px] font-extrabold transition hover:scale-105 ${style.compactBgClass}`}
                       >
                         {liveStatus === 'OPEN_ON_TIME' && (
@@ -288,7 +312,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-indigo-600" />
                           </span>
                         )}
-                        <span>M{tile.missionNumber}</span>
+                        <span>{shortLabel}</span>
                         {liveStatus === 'IN_PROGRESS' && (
                           <span className="font-mono text-[9px]">
                             {tile.answeredCount}/{tile.totalQuestions}
@@ -310,14 +334,35 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
             </div>
           </div>
         ) : (
-          /* DETAILED 15-ROW x 4-COLUMN RESPONSIVE MATRIX */
+          /* DETAILED 15-ROW DYNAMIC MATRIX (W1–2: 6 Misi; W3–15: Harian 7 Hari) */
           <div className="space-y-3">
             {weekGroups.map(({ rpp, tiles }) => {
               const isPhase1 = rpp.phase === 'FASE_1_KONSEP';
+              const isDaily = isDailyModeWeek(rpp.weekNumber, dailyModeStartWeek);
+              const expectedInWeek =
+                tiles.length > 0
+                  ? tiles.length
+                  : getMissionsPerWeek(
+                      rpp.weekNumber,
+                      dailyModeStartWeek,
+                      w3PlusMissionsPerWeek,
+                      w1W2MissionsPerWeek,
+                    );
               const doneInWeek = tiles.filter((t) => {
                 const st = computeLiveMissionStatus(t, nowMs);
                 return st === 'COMPLETED_ON_TIME' || st === 'COMPLETED_LATE';
               }).length;
+
+              const gridColsClass =
+                expectedInWeek >= 7
+                  ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'
+                  : expectedInWeek >= 5
+                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+                    : 'grid-cols-2 sm:grid-cols-4';
+
+              const modeBadgeText = isDaily
+                ? `Harian ${expectedInWeek} Hari • ${w3PlusDurationHours}j • ${questionsPerMission} soal/hari`
+                : `${expectedInWeek} Misi • ${expectedInWeek * questionsPerMission} Soal`;
 
               return (
                 <div
@@ -337,14 +382,23 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                       <h3 className="text-xs font-extrabold text-slate-900 sm:text-sm">
                         {rpp.title}
                       </h3>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          isDaily
+                            ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                            : 'border-slate-200 bg-white text-slate-600'
+                        }`}
+                      >
+                        {modeBadgeText}
+                      </span>
                     </div>
                     <span className="text-[11px] font-bold text-slate-500">
-                      {doneInWeek}/4 Misi Tuntas
+                      {doneInWeek}/{expectedInWeek} {isDaily ? 'Hari' : 'Misi'} Tuntas
                     </span>
                   </div>
 
-                  {/* 4 Mission Tiles (2x2 on small phone, 4 columns on sm+) */}
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
+                  {/* Dynamic Mission Tiles (4 cols for W1–2; 6/7 cols for W3–15) */}
+                  <div className={`grid gap-2 sm:gap-2.5 ${gridColsClass}`}>
                     {tiles.map((tile) => {
                       const liveStatus = computeLiveMissionStatus(tile, nowMs);
                       const style = getTileVisualStyle(liveStatus, tile.scorePercent);
@@ -352,6 +406,16 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                         ? new Date(tile.deadlineAtISO).getTime()
                         : NaN;
                       const nextQ = Math.min(tile.totalQuestions, tile.answeredCount + 1);
+                      const tileLabel = formatMissionDisplayLabel(
+                        tile.weekNumber,
+                        tile.missionNumber,
+                        dailyModeStartWeek,
+                      );
+                      const windowHours = getMissionWindowHours(
+                        tile.openAtISO,
+                        tile.deadlineAtISO,
+                        isDaily ? w3PlusDurationHours : legacyDurationHours,
+                      );
 
                       return (
                         <button
@@ -371,7 +435,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                           {/* Top Row */}
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-mono text-xs font-extrabold">
-                              Misi {tile.missionNumber}
+                              {tileLabel}
                             </span>
 
                             {liveStatus === 'COMPLETED_ON_TIME' &&
@@ -403,7 +467,7 @@ export const MiniActivityGrid: React.FC<MiniActivityGridProps> = ({
                             {liveStatus === 'OPEN_ON_TIME' && (
                               <>
                                 <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-700">
-                                  Aktif · Sisa 24 Jam
+                                  Aktif · Sisa {windowHours}j
                                 </p>
                                 <p className="mt-0.5 font-mono text-xs font-extrabold text-indigo-950">
                                   {formatCountdownHMS(deadlineMs - nowMs, 'COLON')}

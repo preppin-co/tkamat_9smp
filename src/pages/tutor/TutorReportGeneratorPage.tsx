@@ -133,8 +133,8 @@ export const TutorReportGeneratorPage: React.FC = () => {
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               Gabungkan beberapa minggu RPP, rekap absensi &amp; jam belajar, transparansi{' '}
-              <em>carry-over</em>, serta capaian 4 Misi Web Master menjadi 1 dokumen PDF A4
-              berwarna.
+              <em>carry-over</em>, serta capaian Misi Mandiri Web Master (Mingguan W1–2 &amp; PR
+              Harian W3–15) menjadi 1 dokumen PDF A4 berwarna.
             </p>
           </div>
 
@@ -346,8 +346,8 @@ export const TutorReportGeneratorPage: React.FC = () => {
                     className="mt-0.5 rounded border-slate-300 text-indigo-600"
                   />
                   <span className="font-semibold">
-                    Capaian Misi Mandiri Web Master (4 Misi/Minggu, Level Adaptif L1–L3, Streak,
-                    &amp; Integritas Proctoring)
+                    Capaian Misi Mandiri Web Master (W1–2: 6 Misi/Minggu, W3–15: PR Harian 7 Hari,
+                    Level Adaptif L1–L3, Streak, &amp; Integritas Proctoring)
                   </span>
                 </label>
 

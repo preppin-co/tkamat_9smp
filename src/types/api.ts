@@ -103,7 +103,7 @@ export interface GetStudentDashboardResponse {
   gamification: StudentGamificationStats;
   currentWeekNumber: number;
   currentWeeklyMastery: WeeklyAdaptiveMastery | null;
-  missionGrid: MissionTileSummary[]; // 60 kotak (15 minggu x 4 misi)
+  missionGrid: MissionTileSummary[]; // Dinamis: W1-2 (6/mgg) + W3-15 (7/mgg) = 103 misi
   weeklySummaries: WeeklyReviewSummary[];
   configSnapshot: {
     missionDurationHours: number;
@@ -113,6 +113,12 @@ export interface GetStudentDashboardResponse {
     proctorStreakPenaltyStart: number;
     proctorPointDeduction: number;
     proctorStreakDeduction: number;
+    dailyModeStartWeek?: number;
+    w1W2MissionsPerWeek?: number;
+    w1W2MissionDurationHours?: number;
+    w3PlusMissionsPerWeek?: number;
+    w3PlusMissionDurationHours?: number;
+    streakWeeklyBonusPoints?: number;
   };
 }
 

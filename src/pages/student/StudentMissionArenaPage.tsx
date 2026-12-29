@@ -30,6 +30,7 @@ import {
   QuestionRenderer,
 } from '@/components/student/QuestionRenderer';
 import { QuestionTimerBar } from '@/components/student/QuestionTimerBar';
+import { StreakCelebrationOverlay } from '@/components/student/StreakCelebrationOverlay';
 import { useStudentAuth } from '@/context/StudentAuthContext';
 import { RPP_WEEK_TEMPLATES } from '@/data/rppSeed';
 import {
@@ -58,7 +59,27 @@ import type {
   SubmitAnswerPayload,
   SubmitAnswerResponse,
 } from '@/types';
+import {
+  triggerGrandFinaleFireworks,
+  triggerMiniSpark,
+  triggerStreakFireworks,
+} from '@/utils/celebrationEffects';
+import { formatMissionDisplayLabel } from '@/utils/scheduleGenerator';
 import { getIntegrityStatus } from '@/utils/scoring';
+import {
+  playCorrectChime,
+  playLevelUpFanfare,
+  playProctoringAlert,
+  playStreakFireworksSound,
+  playWrongSoftTone,
+  unlockAudio,
+} from '@/utils/soundEngine';
+
+const ADAPTIVE_LEVEL_RANK: Record<AdaptiveLevel, number> = {
+  L1: 1,
+  L2: 2,
+  L3: 3,
+};
 
 interface AttemptMeta {
   attemptId: string;
@@ -71,6 +92,7 @@ interface AttemptMeta {
   violationCount: number;
   integrityStatus: IntegrityStatus;
   sessionInterruptedLogged: boolean;
+  interruptedQuestionOrder: number | null;
 }
 
 export const StudentMissionArenaPage: React.FC = () => {
@@ -80,8 +102,14 @@ export const StudentMissionArenaPage: React.FC = () => {
 
   const weekNumber = Math.max(1, Math.min(15, Number(wkParam) || 1));
   const missionNumber = (
-    [1, 2, 3, 4].includes(Number(mParam)) ? Number(mParam) : 1
+    [1, 2, 3, 4, 5, 6, 7].includes(Number(mParam)) ? Number(mParam) : 1
   ) as MissionNumber;
+  const dailyModeStartWeek = dashboard?.configSnapshot.dailyModeStartWeek ?? 3;
+  const missionDisplayLabel = formatMissionDisplayLabel(
+    weekNumber,
+    missionNumber,
+    dailyModeStartWeek,
+  );
 
   const [loading, setLoading] = useState<boolean>(true);
   const [fatalError, setFatalError] = useState<string | null>(null);
@@ -101,6 +129,7 @@ export const StudentMissionArenaPage: React.FC = () => {
   );
   const [lockedSnapshotAnswer, setLockedSnapshotAnswer] = useState<StudentAnswerValue | null>(null);
   const [completedSummary, setCompletedSummary] = useState<MissionCompletionSummary | null>(null);
+  const [showCelebrationOverlay, setShowCelebrationOverlay] = useState<boolean>(false);
 
   // Navigasi inspeksi riwayat soal terdahulu yang terkunci (read-only)
   const [viewingHistoryOrder, setViewingHistoryOrder] = useState<number | null>(null);
@@ -117,12 +146,42 @@ export const StudentMissionArenaPage: React.FC = () => {
   const [softNotice, setSoftNotice] = useState<string | null>(null);
 
   const softNoticeTimeoutRef = useRef<number | null>(null);
+  const fireworksCleanupRef = useRef<(() => void) | null>(null);
   const loadSeqRef = useRef<number>(0);
   const optimisticViolationCountRef = useRef<number>(0);
   const optimisticPointsRef = useRef<number>(session?.gamification.totalPoints ?? 0);
   const optimisticStreakRef = useRef<number>(session?.gamification.currentStreak ?? 0);
   const pendingProctorSyncsRef = useRef<number>(0);
   const dismissedProctorIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    return () => {
+      fireworksCleanupRef.current?.();
+      fireworksCleanupRef.current = null;
+    };
+  }, []);
+
+  const launchMissionCelebration = useCallback((summary: MissionCompletionSummary) => {
+    fireworksCleanupRef.current?.();
+    const isPerfect =
+      summary.isPerfectScore ??
+      (summary.correctCount === summary.totalQuestions && summary.violationCount === 0);
+    const isGrandFinale =
+      isPerfect ||
+      Boolean(summary.isWeeklyStreakMilestone) ||
+      (summary.weeklyBonusEarned ?? 0) > 0;
+    fireworksCleanupRef.current = isGrandFinale
+      ? triggerGrandFinaleFireworks()
+      : triggerStreakFireworks();
+    playStreakFireworksSound();
+    setShowCelebrationOverlay(true);
+  }, []);
+
+  const handleCloseCelebrationOverlay = useCallback(() => {
+    fireworksCleanupRef.current?.();
+    fireworksCleanupRef.current = null;
+    setShowCelebrationOverlay(false);
+  }, []);
 
   useEffect(() => {
     if (pendingProctorSyncsRef.current === 0 && session?.gamification) {
@@ -147,6 +206,9 @@ export const StudentMissionArenaPage: React.FC = () => {
   const loadMissionSession = useCallback(async () => {
     if (!session?.studentId) return;
     const mySeq = ++loadSeqRef.current;
+    fireworksCleanupRef.current?.();
+    fireworksCleanupRef.current = null;
+    setShowCelebrationOverlay(false);
     setLoading(true);
     setFatalError(null);
     setActiveFeedback(null);
@@ -184,6 +246,7 @@ export const StudentMissionArenaPage: React.FC = () => {
       violationCount: data.violationCount,
       integrityStatus: data.integrityStatus,
       sessionInterruptedLogged: Boolean(data.sessionInterruptedLogged),
+      interruptedQuestionOrder: data.sessionInterruptedLogged ? data.currentQuestionOrder : null,
     });
 
     setAnsweredHistory(data.answeredHistory);
@@ -310,6 +373,8 @@ export const StudentMissionArenaPage: React.FC = () => {
         currentStreak: updatedStreak,
         totalPoints: updatedTotalPoints,
       });
+
+      playProctoringAlert();
 
       setProctoringAlert({
         clientEventId: event.clientEventId,
@@ -464,6 +529,23 @@ export const StudentMissionArenaPage: React.FC = () => {
         return [...filtered, recordedItem].sort((a, b) => a.questionOrder - b.questionOrder);
       });
 
+      // Efek suara & percikan kembang api ringan per soal (abaikan saat recovery idempoten)
+      if (!data.alreadyRecorded) {
+        const leveledUp =
+          ADAPTIVE_LEVEL_RANK[data.nextAdaptiveLevel] >
+          ADAPTIVE_LEVEL_RANK[data.previousAdaptiveLevel];
+        if (data.isCorrect) {
+          triggerMiniSpark();
+          if (leveledUp) {
+            playLevelUpFanfare();
+          } else {
+            playCorrectChime();
+          }
+        } else {
+          playWrongSoftTone();
+        }
+      }
+
       // Jika soal ke-5 tuntas -> sinkronkan HUD & Dashboard
       if (data.missionCompleted && data.missionSummary) {
         setCompletedSummary(data.missionSummary);
@@ -536,6 +618,8 @@ export const StudentMissionArenaPage: React.FC = () => {
     if (!attemptMeta || !activeQuestion || !session?.studentId || draftAnswer === null) return;
     if (!isAnswerComplete(activeQuestion, draftAnswer)) return;
 
+    unlockAudio();
+
     const payload: SubmitAnswerPayload = {
       attemptId: attemptMeta.attemptId,
       studentId: session.studentId,
@@ -572,10 +656,20 @@ export const StudentMissionArenaPage: React.FC = () => {
     if (!activeFeedback || !attemptMeta) return;
 
     if (activeFeedback.missionCompleted && activeFeedback.missionSummary) {
-      setCompletedSummary(activeFeedback.missionSummary);
+      const summary = activeFeedback.missionSummary;
+      setCompletedSummary(summary);
       setActiveFeedback(null);
       setActiveQuestion(null);
       setArenaMode('SUMMARY');
+
+      const shouldCelebrate =
+        summary.submissionStatus === 'COMPLETED_ON_TIME' ||
+        Boolean(summary.streakIncreased) ||
+        Boolean(summary.isPerfectScore) ||
+        Boolean(summary.isWeeklyStreakMilestone);
+      if (shouldCelebrate) {
+        launchMissionCelebration(summary);
+      }
       return;
     }
 
@@ -624,7 +718,7 @@ export const StudentMissionArenaPage: React.FC = () => {
             <CalendarClock className="h-7 w-7" />
           </div>
           <span className="mt-3 inline-block rounded-full bg-indigo-50 px-3 py-1 font-mono text-[11px] font-extrabold text-indigo-700">
-            Week {weekNumber} · Misi {missionNumber}
+            Week {weekNumber} · {missionDisplayLabel}
           </span>
           <h1 className="mt-3 text-lg font-extrabold text-slate-900 sm:text-xl">
             Misi Ini Belum Dijadwalkan oleh Tutormu
@@ -675,7 +769,7 @@ export const StudentMissionArenaPage: React.FC = () => {
             <BookOpenCheck className="h-7 w-7" />
           </div>
           <span className="mt-3 inline-block rounded-full bg-amber-50 px-3 py-1 font-mono text-[11px] font-extrabold text-amber-800">
-            Week {weekNumber} · Misi {missionNumber}
+            Week {weekNumber} · {missionDisplayLabel}
           </span>
           <h1 className="mt-3 text-lg font-extrabold text-slate-900 sm:text-xl">
             Soal Materi Week {weekNumber} Sedang Disiapkan Tutor
@@ -741,7 +835,7 @@ export const StudentMissionArenaPage: React.FC = () => {
         </h1>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
           {isLockedTime
-            ? `Misi Week ${weekNumber} · Misi ${missionNumber} (${topicLabel}) masih terkunci sesuai jadwal yang diatur tutormu. Pantau hitung mundurnya di Mini Activity Grid dan gunakan waktu ini untuk mengulang catatan materi sebelumnya.`
+            ? `Week ${weekNumber} · ${missionDisplayLabel} (${topicLabel}) masih terkunci sesuai jadwal yang diatur tutormu. Pantau hitung mundurnya di Mini Activity Grid dan gunakan waktu ini untuk mengulang catatan materi sebelumnya.`
             : `Terjadi kendala saat menghubungi server (${fatalError}).`}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -777,19 +871,63 @@ export const StudentMissionArenaPage: React.FC = () => {
         topicTitle={attemptMeta.topicTitle}
         summary={completedSummary ?? undefined}
         items={answeredHistory}
+        dailyModeStartWeek={dailyModeStartWeek}
       />
     );
   }
 
   // MODE SUMMARY (Setelah klik "Lihat Ringkasan Misi" pada Soal ke-5)
   if (arenaMode === 'SUMMARY' && attemptMeta && completedSummary) {
+    const isOnTime = completedSummary.submissionStatus === 'COMPLETED_ON_TIME';
+    const summaryMissionLabel = formatMissionDisplayLabel(
+      completedSummary.weekNumber,
+      completedSummary.missionNumber,
+      dailyModeStartWeek,
+    );
+    const newStreak = completedSummary.newStreak ?? completedSummary.streakAfter;
+    const previousStreak =
+      completedSummary.previousStreak ?? Math.max(0, newStreak - (isOnTime ? 1 : 0));
+    const isPerfectScore =
+      completedSummary.isPerfectScore ??
+      (completedSummary.correctCount === completedSummary.totalQuestions &&
+        completedSummary.violationCount === 0);
+    const isWeeklyStreakMilestone =
+      Boolean(completedSummary.isWeeklyStreakMilestone) ||
+      (completedSummary.weeklyBonusEarned ?? 0) > 0;
+
     return (
       <div className="mx-auto max-w-3xl">
         <MissionSummaryCard
           topicTitle={attemptMeta.topicTitle}
           summary={completedSummary}
+          dailyModeStartWeek={dailyModeStartWeek}
+          onReplayCelebration={
+            isOnTime ? () => launchMissionCelebration(completedSummary) : undefined
+          }
           onOpenFullReview={() => setArenaMode('REVIEW_ONLY')}
           onBackToDashboard={() => navigate('/student')}
+        />
+        <StreakCelebrationOverlay
+          data={
+            showCelebrationOverlay
+              ? {
+                  missionCode: completedSummary.missionCode,
+                  weekNumber: completedSummary.weekNumber,
+                  missionLabel: summaryMissionLabel,
+                  previousStreak,
+                  newStreak,
+                  pointsEarned: completedSummary.pointsEarned,
+                  totalPointsAfter: completedSummary.totalPointsAfter,
+                  perfectBonusEarned: completedSummary.perfectBonusEarned,
+                  streakMilestoneBonusEarned: completedSummary.streakMilestoneBonusEarned,
+                  weeklyBonusEarned: completedSummary.weeklyBonusEarned ?? 0,
+                  isPerfectScore,
+                  isWeeklyStreakMilestone,
+                  scorePercent: completedSummary.scorePercent,
+                }
+              : null
+          }
+          onClose={handleCloseCelebrationOverlay}
         />
       </div>
     );
@@ -813,6 +951,11 @@ export const StudentMissionArenaPage: React.FC = () => {
     isAnswerComplete(activeQuestion!, draftAnswer);
 
   const targetSec = dashboard?.configSnapshot.targetSecondsPerQuestion ?? 150;
+  const activeMissionLabel = formatMissionDisplayLabel(
+    attemptMeta.weekNumber,
+    attemptMeta.missionNumber,
+    dailyModeStartWeek,
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -832,7 +975,7 @@ export const StudentMissionArenaPage: React.FC = () => {
                 {attemptMeta.missionCode}
               </span>
               <span className="text-xs font-extrabold text-slate-900">
-                Minggu {attemptMeta.weekNumber} · Misi {attemptMeta.missionNumber}
+                Week {attemptMeta.weekNumber} · {activeMissionLabel}
               </span>
             </div>
             <p className="text-[11px] text-slate-500">{attemptMeta.topicTitle}</p>
@@ -878,9 +1021,9 @@ export const StudentMissionArenaPage: React.FC = () => {
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <p>
             <strong>Sesi Dilanjutkan dari Autosave Server:</strong> Halaman terdeteksi dimuat ulang
-            saat Soal ke-{activeQuestionOrder} sedang aktif. Soal yang sama &amp; timer aktual
-            dilanjutkan otomatis, dan tercatat sebagai <code>SESSION_INTERRUPTED</code> di log
-            proctoring.
+            saat Soal ke-{attemptMeta.interruptedQuestionOrder ?? activeQuestionOrder} sedang aktif.
+            Soal yang sama &amp; timer aktual dilanjutkan otomatis, dan tercatat sebagai{' '}
+            <code>SESSION_INTERRUPTED</code> di log proctoring.
           </p>
         </div>
       )}

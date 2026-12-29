@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -7,10 +7,18 @@ import {
   RefreshCw,
   Sparkles,
   Trophy,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ModeBadge } from '@/components/common/ModeBadge';
 import { useStudentAuth } from '@/context/StudentAuthContext';
 import type { WeeklyAdaptiveMastery } from '@/types';
+import {
+  isSoundEnabled,
+  playCorrectChime,
+  setSoundEnabled,
+  unlockAudio,
+} from '@/utils/soundEngine';
 
 const MASTERY_BADGE_META: Record<
   WeeklyAdaptiveMastery,
@@ -33,6 +41,20 @@ const MASTERY_BADGE_META: Record<
 export const StudentLayout: React.FC = () => {
   const navigate = useNavigate();
   const { session, dashboard, loadingDashboard, refreshDashboard, logout } = useStudentAuth();
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
+
+  // Buka kunci Web Audio API pada interaksi pertama siswa di Portal Siswa
+  useEffect(() => {
+    const handleFirstGesture = () => {
+      unlockAudio();
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+  }, []);
 
   if (!session) {
     return <Navigate to="/" replace />;
@@ -42,6 +64,16 @@ export const StudentLayout: React.FC = () => {
   const currentWeek = dashboard?.currentWeekNumber ?? 1;
   const currentMastery = dashboard?.currentWeeklyMastery ?? null;
   const masteryMeta = currentMastery ? MASTERY_BADGE_META[currentMastery] : null;
+
+  const handleToggleSound = () => {
+    const next = !soundOn;
+    setSoundEnabled(next);
+    setSoundOn(next);
+    if (next) {
+      unlockAudio();
+      playCorrectChime();
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -79,6 +111,25 @@ export const StudentLayout: React.FC = () => {
               <div className="hidden md:block">
                 <ModeBadge />
               </div>
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                aria-pressed={soundOn}
+                aria-label="Efek suara"
+                title={soundOn ? 'Efek Suara Aktif (klik untuk bisukan)' : 'Efek Suara Dibisukan (klik untuk aktifkan)'}
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                  soundOn
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                    : 'border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200/80'
+                }`}
+              >
+                {soundOn ? (
+                  <Volume2 className="h-3.5 w-3.5" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">{soundOn ? 'Suara' : 'Senyap'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => void refreshDashboard()}

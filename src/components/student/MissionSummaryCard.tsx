@@ -6,18 +6,22 @@ import {
   BookOpen,
   Clock,
   Flame,
+  PartyPopper,
   ShieldCheck,
   Sparkles,
   Star,
   Trophy,
 } from 'lucide-react';
 import type { IntegrityStatus, MissionCompletionSummary } from '@/types';
+import { formatMissionDisplayLabel } from '@/utils/scheduleGenerator';
 
 interface MissionSummaryCardProps {
   topicTitle: string;
   summary: MissionCompletionSummary;
   onOpenFullReview: () => void;
   onBackToDashboard: () => void;
+  dailyModeStartWeek?: number;
+  onReplayCelebration?: () => void;
 }
 
 const INTEGRITY_LABEL: Record<IntegrityStatus, { text: string; cls: string }> = {
@@ -40,9 +44,17 @@ export const MissionSummaryCard: React.FC<MissionSummaryCardProps> = ({
   summary,
   onOpenFullReview,
   onBackToDashboard,
+  dailyModeStartWeek = 3,
+  onReplayCelebration,
 }) => {
   const isOnTime = summary.submissionStatus === 'COMPLETED_ON_TIME';
   const integrity = INTEGRITY_LABEL[summary.integrityStatus];
+  const displayLabel = formatMissionDisplayLabel(
+    summary.weekNumber,
+    summary.missionNumber,
+    dailyModeStartWeek,
+  );
+  const weeklyBonus = summary.weeklyBonusEarned ?? 0;
 
   return (
     <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg">
@@ -65,10 +77,10 @@ export const MissionSummaryCard: React.FC<MissionSummaryCardProps> = ({
           {summary.missionCode} · {isOnTime ? 'TUNTAS ON-TIME' : 'TUNTAS TERLAMBAT'}
         </span>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight">
-          Misi {summary.missionNumber} Selesai &amp; Terkunci!
+          {displayLabel} Selesai &amp; Terkunci!
         </h1>
         <p className="mt-1 text-xs text-white/90 sm:text-sm">
-          Minggu {summary.weekNumber} — {topicTitle}
+          Week {summary.weekNumber} — {topicTitle}
         </p>
       </div>
 
@@ -120,7 +132,10 @@ export const MissionSummaryCard: React.FC<MissionSummaryCardProps> = ({
         </div>
 
         {/* Bonus Badges */}
-        {(summary.perfectBonusEarned > 0 || summary.streakMilestoneBonusEarned > 0) && (
+        {(summary.perfectBonusEarned > 0 ||
+          summary.streakMilestoneBonusEarned > 0 ||
+          weeklyBonus > 0 ||
+          summary.isWeeklyStreakMilestone) && (
           <div className="flex flex-wrap gap-2">
             {summary.perfectBonusEarned > 0 && (
               <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">
@@ -128,10 +143,17 @@ export const MissionSummaryCard: React.FC<MissionSummaryCardProps> = ({
                 Badge Flawless (5/5 Benar &amp; 0 Pelanggaran): +{summary.perfectBonusEarned} Poin
               </span>
             )}
+            {(weeklyBonus > 0 || summary.isWeeklyStreakMilestone) && (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-900">
+                <PartyPopper className="h-4 w-4 text-indigo-600" />
+                Weekly Perfect Streak (1 Minggu Penuh On-Time)
+                {weeklyBonus > 0 ? `: +${weeklyBonus} Poin` : '!'}
+              </span>
+            )}
             {summary.streakMilestoneBonusEarned > 0 && (
               <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900">
                 <Trophy className="h-4 w-4 text-amber-600" />
-                Weekly Champion (Kelipatan 4 Streak): +{summary.streakMilestoneBonusEarned} Poin
+                Streak Champion (Kelipatan 4 Streak): +{summary.streakMilestoneBonusEarned} Poin
               </span>
             )}
           </div>
@@ -158,6 +180,16 @@ export const MissionSummaryCard: React.FC<MissionSummaryCardProps> = ({
 
         {/* Footer Actions */}
         <div className="flex flex-wrap items-center justify-center gap-3 border-t border-slate-100 pt-4">
+          {isOnTime && onReplayCelebration && (
+            <button
+              type="button"
+              onClick={onReplayCelebration}
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-100"
+            >
+              <PartyPopper className="h-4 w-4 text-amber-600" />
+              Rayakan Lagi
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenFullReview}

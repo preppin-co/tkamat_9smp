@@ -5,7 +5,7 @@ import type {
   WeeklyAdaptiveMastery,
 } from './common';
 
-export type MissionNumber = 1 | 2 | 3 | 4;
+export type MissionNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type MissionWindowStatus =
   | 'UNSCHEDULED'
@@ -107,7 +107,7 @@ export interface MissionTileSummary {
   scheduleId: string;
   weekNumber: number;
   missionNumber: MissionNumber;
-  missionCode: string; // "W01-M1"
+  missionCode: string; // "W01-M1" .. "W15-M6/M7"
   topicTitle: string;
   element: ElementType;
   openAtISO: string;
@@ -137,6 +137,12 @@ export interface MissionCompletionSummary {
   pointsEarned: number;
   perfectBonusEarned: number;
   streakMilestoneBonusEarned: number;
+  weeklyBonusEarned?: number;
+  previousStreak?: number;
+  newStreak?: number;
+  streakIncreased?: boolean;
+  isPerfectScore?: boolean;
+  isWeeklyStreakMilestone?: boolean;
   streakAfter: number;
   bestStreakAfter: number;
   totalPointsAfter: number;
@@ -152,10 +158,12 @@ export interface WeeklyReviewSummary {
   summaryId: string;
   studentId: string;
   weekNumber: number;
-  missionsCompleted: number; // 0..4
+  missionsCompleted: number; // 0..4 (W1-2) atau 0..6/7 (W3-15)
+  missionsExpected?: number; // 4 (W1-2) atau 6/7 (W3-15)
+  totalQuestionsExpected?: number; // 20, 30, atau 35
   onTimeCount: number;
   lateCount: number;
-  totalCorrectOf20: number;
+  totalCorrectOf20: number; // Total soal benar mingguan (nama field dipertahankan demi backward compatibility)
   l1Accuracy: number | null;
   l2Accuracy: number | null;
   l3Accuracy: number | null;

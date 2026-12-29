@@ -24,6 +24,11 @@ import {
   type ErrorCode,
   type TrackerReportSyncResponse,
 } from '@/types';
+import {
+  formatMissionDisplayLabel,
+  getMissionsPerWeek,
+  isDailyModeWeek,
+} from '@/utils/scheduleGenerator';
 import { ATTENDANCE_STATUS_META, formatIndonesianDate } from '@/utils/timeFormat';
 
 const ALL_ERROR_CODES: ErrorCode[] = ['K', 'P', 'T', 'B'];
@@ -565,36 +570,49 @@ export const TutorWorkspacePage: React.FC = () => {
             </div>
           </div>
 
-          {/* 6. Panel Sinkronisasi Read-Only Web Master Siswa (4 Misi Adaptif Minggu Ini) */}
+          {/* 6. Panel Sinkronisasi Read-Only Web Master Siswa (Dinamis 6 Misi W1-2 / 7 Hari W3-15) */}
           <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Flame className="h-4 w-4 text-amber-500" />
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-950">
-                  Sinkronisasi Portal Web Master Siswa — 4 Misi Minggu {selectedWeek}
+                  Sinkronisasi Portal Web Master Siswa — {weekMissions.length || getMissionsPerWeek(selectedWeek)}{' '}
+                  {isDailyModeWeek(selectedWeek) ? 'Hari' : 'Misi'} Minggu {selectedWeek}
                 </h3>
               </div>
               {weekSummary && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 border border-indigo-200">
+                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
                   <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                   {WEEKLY_MASTERY_LABELS[weekSummary.weeklyAdaptiveLevel]}
                 </span>
               )}
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div
+              className={`mt-3 grid grid-cols-2 gap-2 ${
+                weekMissions.length >= 7
+                  ? 'sm:grid-cols-4 lg:grid-cols-7'
+                  : weekMissions.length >= 5
+                    ? 'sm:grid-cols-3 lg:grid-cols-6'
+                    : 'sm:grid-cols-4'
+              }`}
+            >
               {weekMissions.map((m) => (
                 <div
                   key={m.missionCode}
                   className="rounded-xl border border-indigo-100 bg-white p-2.5 text-xs"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-slate-900">Misi {m.missionNumber}</span>
+                    <span className="font-extrabold text-slate-900">
+                      {formatMissionDisplayLabel(m.weekNumber, m.missionNumber)}
+                    </span>
                     <span className="text-[10px] font-bold text-slate-500">
                       {m.answeredCount}/{m.totalQuestions}
                     </span>
                   </div>
-                  <p className="mt-1 text-[10px] font-semibold text-indigo-700">{m.status}</p>
+                  <p className="mt-1 truncate text-[10px] font-semibold text-indigo-700">
+                    {m.status}
+                  </p>
                   {m.scorePercent !== undefined && (
                     <p className="mt-0.5 text-[11px] font-extrabold text-emerald-700">
                       Skor {m.scorePercent}% · {m.endAdaptiveLevel}

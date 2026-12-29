@@ -6,10 +6,15 @@ import type {
   WeeklyAdaptiveMastery,
   WeeklyReviewSummary,
 } from '@/types';
+import { getMissionsPerWeek, isDailyModeWeek } from '@/utils/scheduleGenerator';
 
 interface WeeklyMasteryPanelProps {
   weeklySummaries: WeeklyReviewSummary[];
   missionGrid: MissionTileSummary[];
+  dailyModeStartWeek?: number;
+  w1W2MissionsPerWeek?: number;
+  w3PlusMissionsPerWeek?: number;
+  questionsPerMission?: number;
 }
 
 const LEVEL_UI: Record<
@@ -52,6 +57,10 @@ const LEVEL_UI: Record<
 export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
   weeklySummaries,
   missionGrid,
+  dailyModeStartWeek = 3,
+  w1W2MissionsPerWeek = 6,
+  w3PlusMissionsPerWeek = 7,
+  questionsPerMission = 5,
 }) => {
   const [showOnlyStarted, setShowOnlyStarted] = useState<boolean>(false);
 
@@ -73,6 +82,14 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
     return map;
   }, [missionGrid]);
 
+  const scheduledCountByWeek = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const tile of missionGrid) {
+      map.set(tile.weekNumber, (map.get(tile.weekNumber) ?? 0) + 1);
+    }
+    return map;
+  }, [missionGrid]);
+
   const levelCounts = useMemo(() => {
     let l1 = 0;
     let l2 = 0;
@@ -90,9 +107,32 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
     return RPP_WEEK_TEMPLATES.map((rpp) => {
       const summary = summaryByWeek.get(rpp.weekNumber) ?? null;
       const done = summary?.missionsCompleted ?? completedCountByWeek.get(rpp.weekNumber) ?? 0;
-      return { rpp, summary, done };
+      const scheduledCount = scheduledCountByWeek.get(rpp.weekNumber) ?? 0;
+      const expectedMissions =
+        summary?.missionsExpected ??
+        (scheduledCount > 0
+          ? scheduledCount
+          : getMissionsPerWeek(
+              rpp.weekNumber,
+              dailyModeStartWeek,
+              w3PlusMissionsPerWeek,
+              w1W2MissionsPerWeek,
+            ));
+      const totalQuestionsExpected =
+        summary?.totalQuestionsExpected ?? expectedMissions * questionsPerMission;
+      const isDaily = isDailyModeWeek(rpp.weekNumber, dailyModeStartWeek);
+      return { rpp, summary, done, expectedMissions, totalQuestionsExpected, isDaily };
     }).filter((row) => (!showOnlyStarted ? true : row.done > 0));
-  }, [summaryByWeek, completedCountByWeek, showOnlyStarted]);
+  }, [
+    summaryByWeek,
+    completedCountByWeek,
+    scheduledCountByWeek,
+    showOnlyStarted,
+    dailyModeStartWeek,
+    w1W2MissionsPerWeek,
+    w3PlusMissionsPerWeek,
+    questionsPerMission,
+  ]);
 
   return (
     <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
@@ -107,7 +147,8 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
               Review Level Penguasaan Mingguan (L1 &rarr; L2 &rarr; L3)
             </h2>
             <p className="text-xs text-slate-500">
-              Peta perkembangan level adaptif berdasarkan 4 misi per minggu.
+              Peta perkembangan level adaptif ({w1W2MissionsPerWeek} misi/minggu di W1–2, PR harian{' '}
+              {w3PlusMissionsPerWeek} hari/minggu mulai W{dailyModeStartWeek}).
             </p>
           </div>
         </div>
@@ -163,7 +204,7 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {rows.map(({ rpp, summary, done }) => {
+            {rows.map(({ rpp, summary, done, expectedMissions, totalQuestionsExpected, isDaily }) => {
               const ui = summary ? LEVEL_UI[summary.weeklyAdaptiveLevel] : null;
               const isPhase1 = rpp.phase === 'FASE_1_KONSEP';
 
@@ -188,7 +229,7 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
                             Week {rpp.weekNumber}
                           </span>
                           <span className="text-[11px] font-bold text-slate-500">
-                            {done}/4 Misi
+                            {done}/{expectedMissions} {isDaily ? 'Hari' : 'Misi'}
                           </span>
                         </div>
                         <p className="mt-1 truncate text-xs font-extrabold text-slate-900">
@@ -230,20 +271,20 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
                     {summary ? (
                       <div className="mt-3 space-y-2">
                         <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
-                          <div className="rounded-lg bg-slate-50 py-1 border border-slate-100">
-                            <span className="text-slate-400 block">Akurasi L1</span>
+                          <div className="rounded-lg border border-slate-100 bg-slate-50 py-1">
+                            <span className="block text-slate-400">Akurasi L1</span>
                             <strong className="text-slate-800">
                               {summary.l1Accuracy !== null ? `${summary.l1Accuracy}%` : '—'}
                             </strong>
                           </div>
-                          <div className="rounded-lg bg-slate-50 py-1 border border-slate-100">
-                            <span className="text-slate-400 block">Akurasi L2</span>
+                          <div className="rounded-lg border border-slate-100 bg-slate-50 py-1">
+                            <span className="block text-slate-400">Akurasi L2</span>
                             <strong className="text-slate-800">
                               {summary.l2Accuracy !== null ? `${summary.l2Accuracy}%` : '—'}
                             </strong>
                           </div>
-                          <div className="rounded-lg bg-slate-50 py-1 border border-slate-100">
-                            <span className="text-slate-400 block">Akurasi L3</span>
+                          <div className="rounded-lg border border-slate-100 bg-slate-50 py-1">
+                            <span className="block text-slate-400">Akurasi L3</span>
                             <strong className="text-slate-800">
                               {summary.l3Accuracy !== null ? `${summary.l3Accuracy}%` : '—'}
                             </strong>
@@ -255,8 +296,8 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
                       </div>
                     ) : (
                       <p className="mt-3 text-[11px] text-slate-400">
-                        Selesaikan minimal 1 misi pada Minggu {rpp.weekNumber} untuk mulai merekam
-                        level adaptif topik ini.
+                        Selesaikan minimal 1 {isDaily ? 'hari' : 'misi'} pada Week {rpp.weekNumber}{' '}
+                        untuk mulai merekam level adaptif topik ini.
                       </p>
                     )}
                   </div>
@@ -265,7 +306,7 @@ export const WeeklyMasteryPanel: React.FC<WeeklyMasteryPanelProps> = ({
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[10px] font-semibold text-slate-500">
                       <span className="inline-flex items-center gap-1">
                         <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                        {summary.totalCorrectOf20}/20 benar
+                        {summary.totalCorrectOf20}/{totalQuestionsExpected} benar
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3 w-3 text-indigo-500" />

@@ -43,7 +43,7 @@ import {
   selectNextAdaptiveQuestion,
 } from '@/utils/adaptiveEngine';
 import { hydrateQuestionRow, toSafeActiveQuestion } from '@/utils/csvQuestionParser';
-import { formatMissionCode } from '@/utils/scheduleGenerator';
+import { formatMissionCode, getMissionsPerWeek } from '@/utils/scheduleGenerator';
 import {
   calculateWeeklyAdaptiveMastery,
   evaluateStudentAnswer,
@@ -268,15 +268,34 @@ function buildMissionTile(
 function sheetWeeklySummaryToDomain(
   row: SheetWeeklyReviewSummaryRow,
   sessionInterruptCount: number,
+  config?: ConfigRulesMap,
 ): WeeklyReviewSummary {
+  const fallbackMissionsExpected = getMissionsPerWeek(
+    row.weekNumber,
+    config?.DAILY_MODE_START_WEEK ?? 3,
+    config?.W3_PLUS_MISSIONS_PER_WEEK ?? 7,
+    config?.W1_W2_MISSIONS_PER_WEEK ?? 6,
+  );
+  const missionsExpected =
+    typeof row.missionsExpected === 'number' && row.missionsExpected > 0
+      ? row.missionsExpected
+      : fallbackMissionsExpected;
+  const questionsPerMission = config?.QUESTIONS_PER_MISSION ?? 5;
+  const totalQuestionsExpected =
+    typeof row.totalQuestionsExpected === 'number' && row.totalQuestionsExpected > 0
+      ? row.totalQuestionsExpected
+      : missionsExpected * questionsPerMission;
+
   return {
     summaryId: row.summaryId,
     studentId: row.studentId,
     weekNumber: row.weekNumber,
     missionsCompleted: row.missionsCompleted,
+    missionsExpected,
     onTimeCount: row.onTimeCount,
     lateCount: row.lateCount,
     totalCorrectOf20: row.totalCorrectOf20,
+    totalQuestionsExpected,
     l1Accuracy: row.l1Accuracy < 0 ? null : row.l1Accuracy,
     l2Accuracy: row.l2Accuracy < 0 ? null : row.l2Accuracy,
     l3Accuracy: row.l3Accuracy < 0 ? null : row.l3Accuracy,
@@ -291,6 +310,7 @@ function sheetWeeklySummaryToDomain(
 
 function recomputeAndUpsertWeeklySummary(
   db: MockSpreadsheetDatabase,
+  config: ConfigRulesMap,
   studentId: string,
   weekNumber: number,
   nowISO: string,
@@ -304,6 +324,19 @@ function recomputeAndUpsertWeeklySummary(
   const weekLogs = db['6_Question_Logs'].filter(
     (l) => l.studentId === studentId && l.weekNumber === weekNumber,
   );
+  const weekSchedulesCount = db['3_Mission_Schedule'].filter(
+    (s) => s.studentId === studentId && s.weekNumber === weekNumber,
+  ).length;
+  const missionsExpected =
+    weekSchedulesCount > 0
+      ? weekSchedulesCount
+      : getMissionsPerWeek(
+          weekNumber,
+          config.DAILY_MODE_START_WEEK,
+          config.W3_PLUS_MISSIONS_PER_WEEK,
+          config.W1_W2_MISSIONS_PER_WEEK,
+        );
+  const totalQuestionsExpected = missionsExpected * config.QUESTIONS_PER_MISSION;
 
   const onTimeCount = weekAttempts.filter(
     (a) => a.submissionStatus === 'COMPLETED_ON_TIME',
@@ -331,9 +364,11 @@ function recomputeAndUpsertWeeklySummary(
     studentId,
     weekNumber,
     missionsCompleted: weekAttempts.length,
+    missionsExpected,
     onTimeCount,
     lateCount,
     totalCorrectOf20,
+    totalQuestionsExpected,
     l1Accuracy: mastery.l1Accuracy ?? -1,
     l2Accuracy: mastery.l2Accuracy ?? -1,
     l3Accuracy: mastery.l3Accuracy ?? -1,
@@ -355,12 +390,22 @@ function recomputeAndUpsertWeeklySummary(
   return nextRow;
 }
 
+interface CelebrationMeta {
+  weeklyBonusEarned?: number;
+  previousStreak?: number;
+  newStreak?: number;
+  streakIncreased?: boolean;
+  isPerfectScore?: boolean;
+  isWeeklyStreakMilestone?: boolean;
+}
+
 function buildCompletionSummary(
   attempt: SheetMissionAttemptRow,
   studentPointsAfter: number,
   bestStreakAfter: number,
   perfectBonusEarned: number = 0,
   streakMilestoneBonusEarned: number = 0,
+  celebration?: CelebrationMeta,
 ): MissionCompletionSummary {
   const status =
     attempt.submissionStatus === 'COMPLETED_LATE'
@@ -370,8 +415,11 @@ function buildCompletionSummary(
     attempt.totalQuestions > 0
       ? Number(((attempt.correctCount / attempt.totalQuestions) * 100).toFixed(1))
       : 0;
+  const isPerfectScore =
+    celebration?.isPerfectScore ??
+    (attempt.correctCount === attempt.totalQuestions && attempt.violationCount === 0);
 
-  return {
+  const summary: MissionCompletionSummary = {
     attemptId: attempt.attemptId,
     missionCode: attempt.missionCode,
     weekNumber: attempt.weekNumber,
@@ -392,7 +440,28 @@ function buildCompletionSummary(
     violationCount: attempt.violationCount,
     integrityStatus: attempt.integrityStatus,
     completedAtISO: attempt.completedAtISO,
+    isPerfectScore,
   };
+
+  if (celebration) {
+    if (celebration.weeklyBonusEarned !== undefined) {
+      summary.weeklyBonusEarned = celebration.weeklyBonusEarned;
+    }
+    if (celebration.previousStreak !== undefined) {
+      summary.previousStreak = celebration.previousStreak;
+    }
+    if (celebration.newStreak !== undefined) {
+      summary.newStreak = celebration.newStreak;
+    }
+    if (celebration.streakIncreased !== undefined) {
+      summary.streakIncreased = celebration.streakIncreased;
+    }
+    if (celebration.isWeeklyStreakMilestone !== undefined) {
+      summary.isWeeklyStreakMilestone = celebration.isWeeklyStreakMilestone;
+    }
+  }
+
+  return summary;
 }
 
 function handleMockLogin(
@@ -553,7 +622,7 @@ function handleMockGetDashboard(
           p.eventType === 'SESSION_INTERRUPTED' &&
           p.missionCode.startsWith(`W${String(row.weekNumber).padStart(2, '0')}-`),
       ).length;
-      return sheetWeeklySummaryToDomain(row, interrupts);
+      return sheetWeeklySummaryToDomain(row, interrupts, config);
     });
 
   const currentWeekSummary = weeklySummaries.find(
@@ -586,6 +655,12 @@ function handleMockGetDashboard(
         proctorStreakPenaltyStart: config.PROCTOR_STREAK_PENALTY_START,
         proctorPointDeduction: config.PROCTOR_POINT_DEDUCTION,
         proctorStreakDeduction: config.PROCTOR_STREAK_DEDUCTION,
+        dailyModeStartWeek: config.DAILY_MODE_START_WEEK,
+        w1W2MissionsPerWeek: config.W1_W2_MISSIONS_PER_WEEK,
+        w1W2MissionDurationHours: config.W1_W2_MISSION_DURATION_HOURS,
+        w3PlusMissionsPerWeek: config.W3_PLUS_MISSIONS_PER_WEEK,
+        w3PlusMissionDurationHours: config.W3_PLUS_MISSION_DURATION_HOURS,
+        streakWeeklyBonusPoints: config.STREAK_WEEKLY_BONUS_POINTS,
       },
     },
   };
@@ -1043,12 +1118,12 @@ function handleMockSubmitAnswer(
     }
   }
 
-  const perfectBonusEarned =
-    attempt.correctCount === attempt.totalQuestions && attempt.violationCount === 0
-      ? config.POINTS_PERFECT_BONUS
-      : 0;
+  const isPerfectScore =
+    attempt.correctCount === attempt.totalQuestions && attempt.violationCount === 0;
+  const perfectBonusEarned = isPerfectScore ? config.POINTS_PERFECT_BONUS : 0;
 
-  let nextStreak = student ? student.currentStreak : 0;
+  const previousStreak = student ? student.currentStreak : 0;
+  let nextStreak = previousStreak;
   if (completedOnTime) {
     nextStreak += 1;
   } else if (isVeryLate) {
@@ -1061,11 +1136,38 @@ function handleMockSubmitAnswer(
     }
     // FREEZE -> tetap
   }
+  const streakIncreased = nextStreak > previousStreak;
 
   const streakMilestoneBonusEarned =
     completedOnTime && nextStreak > 0 && nextStreak % 4 === 0
       ? config.POINTS_STREAK_MILESTONE_BONUS
       : 0;
+
+  // Cek Weekly Perfect Streak: seluruh misi dalam minggu ini tuntas On-Time
+  const weekScheduleCount = db['3_Mission_Schedule'].filter(
+    (s) => s.studentId === attempt.studentId && s.weekNumber === attempt.weekNumber,
+  ).length;
+  const missionsExpectedInWeek =
+    weekScheduleCount > 0
+      ? weekScheduleCount
+      : getMissionsPerWeek(
+          attempt.weekNumber,
+          config.DAILY_MODE_START_WEEK,
+          config.W3_PLUS_MISSIONS_PER_WEEK,
+          config.W1_W2_MISSIONS_PER_WEEK,
+        );
+  const otherOnTimeInWeek = db['5_Mission_Attempts'].filter(
+    (a) =>
+      a.studentId === attempt.studentId &&
+      a.weekNumber === attempt.weekNumber &&
+      a.attemptId !== attempt.attemptId &&
+      a.submissionStatus === 'COMPLETED_ON_TIME',
+  ).length;
+  const isWeeklyStreakMilestone =
+    completedOnTime && otherOnTimeInWeek + 1 >= missionsExpectedInWeek;
+  const weeklyBonusEarned = isWeeklyStreakMilestone
+    ? config.STREAK_WEEKLY_BONUS_POINTS
+    : 0;
 
   // Hitung total potongan proctoring selama misi ini (agar pointsEarned misi transparan)
   const missionProctoringPenalty = db['7_Proctoring_Logs']
@@ -1076,7 +1178,8 @@ function handleMockSubmitAnswer(
     basePoints +
     attempt.correctCount * perCorrectPoints +
     perfectBonusEarned +
-    streakMilestoneBonusEarned;
+    streakMilestoneBonusEarned +
+    weeklyBonusEarned;
   const netMissionPoints = Math.max(0, grossMissionPoints - missionProctoringPenalty);
 
   attempt.submissionStatus = completedOnTime ? 'COMPLETED_ON_TIME' : 'COMPLETED_LATE';
@@ -1097,7 +1200,7 @@ function handleMockSubmitAnswer(
     student.lastCompletedMissionId = attempt.missionCode;
   }
 
-  recomputeAndUpsertWeeklySummary(db, attempt.studentId, attempt.weekNumber, nowISO);
+  recomputeAndUpsertWeeklySummary(db, config, attempt.studentId, attempt.weekNumber, nowISO);
   saveMockSheetsDb(db);
 
   const missionSummary = buildCompletionSummary(
@@ -1106,6 +1209,14 @@ function handleMockSubmitAnswer(
     student?.bestStreak ?? nextStreak,
     perfectBonusEarned,
     streakMilestoneBonusEarned,
+    {
+      weeklyBonusEarned,
+      previousStreak,
+      newStreak: nextStreak,
+      streakIncreased,
+      isPerfectScore,
+      isWeeklyStreakMilestone,
+    },
   );
 
   return {
@@ -1388,7 +1499,7 @@ function handleMockGetTrackerAndReportSync(
           p.eventType === 'SESSION_INTERRUPTED' &&
           p.missionCode.startsWith(`W${String(row.weekNumber).padStart(2, '0')}-`),
       ).length;
-      return sheetWeeklySummaryToDomain(row, interrupts);
+      return sheetWeeklySummaryToDomain(row, interrupts, config);
     });
 
   const completedAttempts = Array.from(attemptByCode.values()).filter(
@@ -1398,7 +1509,19 @@ function handleMockGetTrackerAndReportSync(
     (a) => a.submissionStatus === 'COMPLETED_ON_TIME',
   ).length;
   const totalMissionsCompleted = completedAttempts.length;
-  const totalMissionsSelected = selectedWeeks.length * 4;
+  const totalMissionsSelected = selectedWeeks.reduce((acc, wk) => {
+    const scheduledCount = missionsByWeek[wk]?.length ?? 0;
+    const expected =
+      scheduledCount > 0
+        ? scheduledCount
+        : getMissionsPerWeek(
+            wk,
+            config.DAILY_MODE_START_WEEK,
+            config.W3_PLUS_MISSIONS_PER_WEEK,
+            config.W1_W2_MISSIONS_PER_WEEK,
+          );
+    return acc + expected;
+  }, 0);
   const overallOnTimeRatePercent =
     totalMissionsCompleted > 0
       ? Number(((onTimeCompleted / totalMissionsCompleted) * 100).toFixed(1))

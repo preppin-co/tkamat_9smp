@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { MissionTileSummary, MissionWindowStatus } from '@/types';
+import type { MissionNumber, MissionTileSummary, MissionWindowStatus } from '@/types';
 
 /**
- * Mengembalikan timestamp server-adjusted setiap 1 detik untuk live countdown 36 jam.
+ * Mengembalikan timestamp server-adjusted setiap 1 detik untuk live countdown misi (36 jam / 24 jam).
  */
 export function useServerNowMs(serverTimeOffsetMs: number = 0): number {
   const [nowMs, setNowMs] = useState<number>(() => Date.now() + serverTimeOffsetMs);
@@ -19,7 +19,7 @@ export function useServerNowMs(serverTimeOffsetMs: number = 0): number {
 }
 
 /**
- * Format durasi tersisa menjadi HH:MM:SS (atau `Xj Ym Zd` ringkas) untuk jendela 36 jam.
+ * Format durasi tersisa menjadi HH:MM:SS (atau `Xj Ym Zd` ringkas) untuk jendela misi.
  */
 export function formatCountdownHMS(diffMs: number, style: 'COLON' | 'ID_SHORT' = 'COLON'): string {
   const totalSec = Math.max(0, Math.floor(diffMs / 1000));
@@ -37,6 +37,22 @@ export function formatCountdownHMS(diffMs: number, style: 'COLON' | 'ID_SHORT' =
   }
 
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+/**
+ * Menghitung durasi jendela On-Time aktual dalam jam dari timestamp open & deadline.
+ */
+export function getMissionWindowHours(
+  openAtISO: string | undefined,
+  deadlineAtISO: string | undefined,
+  fallbackHours: number,
+): number {
+  const openMs = openAtISO ? new Date(openAtISO).getTime() : NaN;
+  const deadlineMs = deadlineAtISO ? new Date(deadlineAtISO).getTime() : NaN;
+  if (Number.isFinite(openMs) && Number.isFinite(deadlineMs) && deadlineMs > openMs) {
+    return Math.max(1, Math.round((deadlineMs - openMs) / (60 * 60 * 1000)));
+  }
+  return fallbackHours;
 }
 
 /**
@@ -83,6 +99,73 @@ export const MISSION_PEDAGOGICAL_ROLES: Record<1 | 2 | 3 | 4, { name: string; de
   },
   4: {
     name: 'Weekly Mastery Check',
-    desc: 'Evaluasi akhir mingguan penentu Level Penguasaan Materi (L1 Fondasi / L2 Aplikasi / L3 Penalaran).',
+    desc: 'Evaluasi mingguan penentu Level Penguasaan Materi (L1 Fondasi / L2 Aplikasi / L3 Penalaran).',
   },
 };
+
+export const W1_W2_PEDAGOGICAL_ROLES: Record<MissionNumber, { name: string; desc: string }> = {
+  1: MISSION_PEDAGOGICAL_ROLES[1],
+  2: MISSION_PEDAGOGICAL_ROLES[2],
+  3: {
+    name: 'Penguatan Aplikasi',
+    desc: 'Mengasah ketepatan penyelesaian soal kontekstual pada level Aplikasi (L2).',
+  },
+  4: MISSION_PEDAGOGICAL_ROLES[3],
+  5: {
+    name: 'Latihan Penalaran HOTS',
+    desc: 'Memperkuat ketelitian analisis & strategi pemecahan soal non-rutin (L2/L3).',
+  },
+  6: {
+    name: 'Weekly Mastery Check',
+    desc: 'Evaluasi akhir Minggu (Misi 6) penentu Level Penguasaan Materi & bonus Weekly Perfect Streak (6/6).',
+  },
+  7: {
+    name: 'Pemantapan Ekstra',
+    desc: 'Latihan tambahan untuk mengunci ketuntasan konsep sebelum topik berikutnya.',
+  },
+};
+
+export const DAILY_MISSION_PEDAGOGICAL_ROLES: Record<
+  MissionNumber,
+  { name: string; desc: string }
+> = {
+  1: {
+    name: 'Kalibrasi Hari 1',
+    desc: '5 soal harian pembuka untuk memetakan posisi awal penguasaan konsep (L1/L2).',
+  },
+  2: {
+    name: 'Konsolidasi Hari 2',
+    desc: 'Latihan harian adaptif yang meneruskan level akhir dari Hari 1 secara berkesinambungan.',
+  },
+  3: {
+    name: 'Penguatan Aplikasi',
+    desc: 'Mengasah ketepatan pengerjaan soal kontekstual pada level Aplikasi (L2).',
+  },
+  4: {
+    name: 'Eskalasi Tantangan',
+    desc: 'Mendorong akurasi & kecepatan analisis menuju level Penalaran (L3).',
+  },
+  5: {
+    name: 'Stamina & Penalaran',
+    desc: 'Memperkuat konsistensi logika dan ketelitian pada variasi soal HOTS TKA.',
+  },
+  6: {
+    name: 'Pemantapan Penalaran',
+    desc: 'Menjaga ketajaman analisis HOTS & ritme kecepatan menuju evaluasi akhir minggu.',
+  },
+  7: {
+    name: 'Evaluasi Mingguan (Hari 7)',
+    desc: 'Penutup rangkaian 7 hari penuh penentu Level Penguasaan Materi & bonus Weekly Perfect Streak (7/7).',
+  },
+};
+
+export function getMissionPedagogicalRole(
+  weekNumber: number,
+  missionNumber: MissionNumber,
+  dailyModeStartWeek: number = 3,
+): { name: string; desc: string } {
+  if (weekNumber >= dailyModeStartWeek) {
+    return DAILY_MISSION_PEDAGOGICAL_ROLES[missionNumber] ?? DAILY_MISSION_PEDAGOGICAL_ROLES[1];
+  }
+  return W1_W2_PEDAGOGICAL_ROLES[missionNumber] ?? MISSION_PEDAGOGICAL_ROLES[1];
+}
